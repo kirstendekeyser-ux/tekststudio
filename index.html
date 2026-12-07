@@ -5,17 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TekstStudio — Theaterteksten Instuderen</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
-<script>
-  if (window.pdfjsLib) {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  }
-</script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+  </script>
 
   <script>
     tailwind.config = {
@@ -54,11 +53,10 @@
     }
   </style>
   <link rel="manifest" href="./manifest.json" />
-<meta name="theme-color" content="#121316" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="TekstStudio" />
-
+  <meta name="theme-color" content="#121316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TekstStudio" />
 </head>
 <body class="bg-[#faf8f5] text-stone-800 dark:bg-[#161514] dark:text-stone-200 font-sans antialiased transition-colors duration-200 selection:bg-amber-200 selection:text-stone-900 dark:selection:bg-amber-800 dark:selection:text-stone-100">
 
@@ -192,7 +190,7 @@
               <span>Spreek huidige / volgende cue</span>
             </button>
 
-            <!-- Toggles: Regie voorlezen & Eigen rol overslaan -->
+            <!-- Toggles: Regie voorlezen & Eigen rol cue-oefening -->
             <div class="pt-1 space-y-1.5 border-t border-stone-200/70 dark:border-stone-800/70">
               <label class="flex items-center justify-between cursor-pointer select-none py-0.5">
                 <span class="text-xs font-medium">Regie voorlezen</span>
@@ -203,8 +201,8 @@
                 </div>
               </label>
 
-              <label class="flex items-center justify-between cursor-pointer select-none py-0.5">
-                <span class="text-xs font-medium">Eigen rol overslaan (cue-oefening)</span>
+              <label class="flex items-center justify-between cursor-pointer select-none py-0.5" title="Pauzeert automatisch bij je eigen rol zodat je je zin zelf kunt uitspreken; hervat met Spatie of tikken op het scherm.">
+                <span class="text-xs font-medium">Eigen rol cue-oefening</span>
                 <div class="relative">
                   <input type="checkbox" id="toggleSkipMyRole" class="sr-only peer" onchange="setSkipMyRole(this.checked)" />
                   <div class="w-8 h-4 bg-stone-300 dark:bg-stone-700 rounded-full peer peer-checked:bg-amber-600 transition-colors"></div>
@@ -248,6 +246,19 @@
         </div>
       </header>
 
+      <!-- Cue-oefening wachtbalk (zichtbaar wanneer het script wacht op de speler) -->
+      <div id="cuePromptBanner" class="hidden px-4 sm:px-8 py-3 bg-amber-100/95 dark:bg-amber-950/85 border-b border-amber-300 dark:border-amber-800/80 text-amber-950 dark:text-amber-100 shrink-0">
+        <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0"></span>
+            <span id="cuePromptText">Jouw beurt — spreek je lijn uit. Druk op Spatie of tik op het scherm om verder te gaan.</span>
+          </div>
+          <button onclick="event.stopPropagation(); resumeFromCue()" class="px-3 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-stone-950 text-xs font-semibold shrink-0 transition-colors">
+            Volgende
+          </button>
+        </div>
+      </div>
+
       <!-- Scriptweergave -->
       <div id="scriptContainer" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
         <div id="scriptContent" class="max-w-3xl mx-auto space-y-3 pb-16">
@@ -260,7 +271,7 @@
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span><kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">↑</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">↓</kbd> Vorige/Volgende regel</span>
           <span>•</span>
-          <span><kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">Spatie</kbd> Onthul/Verberg tekst</span>
+          <span><kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">Spatie</kbd> Cue hervatten / Onthullen</span>
           <span>•</span>
           <span><kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">N</kbd> Notitie toevoegen</span>
         </div>
@@ -472,6 +483,7 @@
         voices: [],
         playing: false,
         paused: false,
+        cueWaiting: false,
         speakingLineId: null,
         speakDirections: false,
         skipMyRole: false,
@@ -553,7 +565,7 @@
 
     async function extractLinesFromPdfWithItalics(arrayBuffer) {
       if (typeof pdfjsLib === "undefined") {
-        throw new Error("PDF.js kon niet geladen worden. Controleer je internetverbinding.");
+        throw new Error("PDF.js kon niet geladen worden. Controleer je internetverbinding of open de app eerst met internet zodat de cache gevuld is.");
       }
 
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -564,7 +576,6 @@
         const textContent = await page.getTextContent();
         const styles = textContent.styles || {};
 
-        // Groepeer tekstitems per regel op basis van Y-coördinaat
         const rows = [];
         const yTolerance = 3;
 
@@ -585,7 +596,6 @@
           });
         }
 
-        // Sorteer regels van boven naar beneden (hogere Y eerst in PDF-coördinaten)
         rows.sort((a, b) => b.y - a.y);
 
         let pageLines = [];
@@ -621,7 +631,6 @@
           }
         }
 
-        // Filter typische voorblad-ruis op pagina 1 vóór de eerste scène/personages
         if (
           pageNum === 1 &&
           !pageLines.some(l => /^(sc[eè]ne|akte|bedrijf|personages)\b/i.test(l))
@@ -705,7 +714,6 @@
         }
 
         if (inPersonages) {
-          // Sla personage-lijst over in de studieweergave tot de eerste scène
           continue;
         }
 
@@ -764,7 +772,6 @@
     // 4. HULPFUNCTIES VOOR TEKST-MASKERING (EERSTE LETTERS)
     // =========================================================================
     function toFirstLetters(text) {
-      // Vervang elk woord door zijn eerste letter + puntjes, behoud leestekens
       return text.replace(/([A-Za-zÀ-ÿ])([A-Za-zÀ-ÿ']*)/g, (match, first, rest) => {
         return rest.length > 0 ? `${first}...` : first;
       });
@@ -786,7 +793,7 @@
 
     function isMyRole(personage) {
       if (state.selectedRole === "ALL" || !personage) return false;
-      return personage.toLowerCase() === state.selectedRole.toLowerCase();
+      return personage.trim().toLowerCase() === state.selectedRole.trim().toLowerCase();
     }
 
     // =========================================================================
@@ -852,6 +859,19 @@
       });
     }
 
+    function updateCueBanner(message = "") {
+      const banner = document.getElementById("cuePromptBanner");
+      const textEl = document.getElementById("cuePromptText");
+      if (!banner || !textEl) return;
+
+      if (message && state.tts.cueWaiting) {
+        textEl.textContent = message;
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+
     function renderScript() {
       const container = document.getElementById("scriptContent");
       const visibleLines = getVisibleLines();
@@ -883,7 +903,6 @@
       let lastRenderedScene = -1;
 
       visibleLines.forEach(line => {
-        // Scène-koptekst tonen wanneer we in "Alle scènes" zitten
         if (state.selectedSceneIndex === -1 && line.sceneIndex !== lastRenderedScene) {
           lastRenderedScene = line.sceneIndex;
           html += `
@@ -897,6 +916,7 @@
 
         const isActive = line.id === state.activeLineId;
         const isSpeaking = line.id === state.tts.speakingLineId;
+        const isCueHere = state.tts.cueWaiting && isActive;
         const hasNote = Boolean(state.notes[line.id]);
         const noteHtml = hasNote
           ? `<div class="mt-2 text-xs bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
@@ -906,7 +926,9 @@
           : "";
         const speakingRing = isSpeaking
           ? "ring-2 ring-amber-500 bg-amber-50/90 dark:bg-amber-950/35 shadow-md"
-          : "";
+          : isCueHere
+            ? "ring-2 ring-amber-500 bg-amber-50/80 dark:bg-amber-950/30 shadow-md"
+            : "";
 
         if (line.type === "overgang") {
           html += `
@@ -954,7 +976,7 @@
         }
 
         html += `
-          <div id="line-${line.id}" onclick="handleLineClick('${line.id}', ${mine})" class="group relative px-4 py-3.5 rounded-xl cursor-pointer transition-all border ${speakingRing} ${
+          <div id="line-${line.id}" onclick="handleLineClick('${line.id}', ${mine}, event)" class="group relative px-4 py-3.5 rounded-xl cursor-pointer transition-all border ${speakingRing} ${
             mine ? "border-l-4 border-l-amber-600 dark:border-l-amber-500" : ""
           } ${
             isActive
@@ -963,12 +985,13 @@
           }">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 mb-1">
+                <div class="flex items-center flex-wrap gap-2 mb-1">
                   ${isSpeaking ? '<span class="inline-block w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400 tts-speaking-dot"></span>' : ''}
                   <span class="text-xs font-bold uppercase tracking-wider ${
                     mine ? "text-amber-700 dark:text-amber-400" : "text-stone-500 dark:text-stone-400"
                   }">${escapeHtml(line.personage || "")}</span>
                   ${mine ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">Jij</span>` : ""}
+                  ${isCueHere ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-600 text-white font-semibold">Wacht op jouw cue — tik of Spatie</span>` : ""}
                 </div>
                 <p class="text-[15px] leading-relaxed ${textClass}">${displayText}</p>
               </div>
@@ -1007,8 +1030,14 @@
       }
     }
 
-    function handleLineClick(id, isMine) {
+    function handleLineClick(id, isMine, event) {
+      // Als we op een cue wachten op deze regel, laat de globale tik-handler het hervatten afhandelen
+      if (state.tts.cueWaiting && state.activeLineId === id) {
+        return;
+      }
+
       if (state.activeLineId === id && isMine && state.studyMode !== "read") {
+        if (event) event.stopPropagation();
         toggleReveal(id);
       } else {
         setActiveLine(id);
@@ -1030,10 +1059,15 @@
     function setRole(role) {
       state.selectedRole = role;
       state.revealedLines.clear();
+      if (state.tts.cueWaiting) {
+        state.tts.cueWaiting = false;
+        updateCueBanner("");
+      }
       renderScript();
     }
 
     function selectScene(index) {
+      stopTtsPlayback();
       state.selectedSceneIndex = index;
       state.activeLineId = null;
       renderSceneList();
@@ -1079,11 +1113,18 @@
       }
     }
 
-    // Sneltoetsen
+    // Sneltoetsen op desktop
     document.addEventListener("keydown", (e) => {
-      // Negeer sneltoetsen als gebruiker in een invoerveld typt
       const tag = document.activeElement?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const isEditable = document.activeElement?.isContentEditable;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isEditable) return;
+
+      // Tijdens cue-oefening hervat Spatie direct het afspelen vanaf de volgende regel
+      if ((e.code === "Space" || e.key === " ") && state.tts.cueWaiting) {
+        e.preventDefault();
+        resumeFromCue();
+        return;
+      }
 
       const visibleLines = getVisibleLines();
       if (visibleLines.length === 0) return;
@@ -1108,6 +1149,18 @@
           openNoteModal(state.activeLineId);
         }
       }
+    });
+
+    // Tikken op het scherm hervat het script wanneer de app op jouw cue wacht (mobiel & desktop)
+    document.addEventListener("click", (event) => {
+      if (!state.tts.cueWaiting) return;
+
+      const interactiveTarget = event.target.closest(
+        "button, a, input, select, textarea, label, [contenteditable='true']"
+      );
+      if (interactiveTarget) return;
+
+      resumeFromCue();
     });
 
     // =========================================================================
@@ -1175,6 +1228,7 @@
       }
 
       try {
+        stopTtsPlayback();
         let parsedScript;
         if (raw.startsWith("{")) {
           const json = JSON.parse(raw);
@@ -1254,11 +1308,11 @@
     }
 
     // =========================================================================
-    // 8B. TEXT-TO-SPEECH (WEB SPEECH API) LOGICA
+    // 8B. TEXT-TO-SPEECH & CUE-OEFENING (WEB SPEECH API)
     // =========================================================================
     const REGIE_ROLE_KEY = "__REGIE__";
     let ttsQueue = [];
-    let ttsQueueIndex = 0;
+    let ttsQueueIndex = 0; // Wijst naar de eerstvolgende regel in ttsQueue
     let ttsSingleMode = false;
 
     function getAllScriptRoles() {
@@ -1294,7 +1348,6 @@
       }
       try {
         const list = window.speechSynthesis.getVoices() || [];
-        // Sorteer bij voorkeur Nederlands / Vlaams eerst, daarna op naam
         state.tts.voices = list.slice().sort((a, b) => {
           const aNl = (a.lang || "").toLowerCase().startsWith("nl") ? 0 : 1;
           const bNl = (b.lang || "").toLowerCase().startsWith("nl") ? 0 : 1;
@@ -1307,7 +1360,7 @@
 
       if (state.tts.voices.length === 0) {
         updateTtsStatus("Geen systeemstemmen gevonden (laden of niet geïnstalleerd).");
-      } else if (!state.tts.playing) {
+      } else if (!state.tts.playing && !state.tts.cueWaiting) {
         updateTtsStatus(`${state.tts.voices.length} stemmen beschikbaar`);
       }
 
@@ -1327,7 +1380,11 @@
       const label = document.getElementById("ttsPlayLabel");
       if (!playIcon || !pauseIcon || !label) return;
 
-      if (state.tts.playing && !state.tts.paused) {
+      if (state.tts.cueWaiting) {
+        playIcon.classList.remove("hidden");
+        pauseIcon.classList.add("hidden");
+        label.textContent = "Verder (Cue)";
+      } else if (state.tts.playing && !state.tts.paused) {
         playIcon.classList.add("hidden");
         pauseIcon.classList.remove("hidden");
         label.textContent = "Pauzeren";
@@ -1352,11 +1409,69 @@
       persistTtsSettings();
     }
 
+    function isOwnRoleCueLine(line) {
+      return Boolean(
+        state.tts.skipMyRole &&
+        line &&
+        line.type === "dialoog" &&
+        isMyRole(line.personage)
+      );
+    }
+
+    function pauseForOwnCue(line) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {}
+      state.tts.playing = false;
+      state.tts.paused = false;
+      state.tts.speakingLineId = null;
+      state.tts.cueWaiting = true;
+      state.activeLineId = line.id;
+      updateTtsPlayButton();
+      updateCueBanner(
+        `Jouw beurt (${line.personage}) — spreek je lijn uit. Druk op Spatie of tik op het scherm om verder te gaan.`
+      );
+      updateTtsStatus(`Wacht op jouw cue (${line.personage}) — tik of Spatie`);
+      renderScript();
+      const el = document.getElementById(`line-${line.id}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function resumeFromCue() {
+      if (!state.tts.cueWaiting) return;
+
+      state.tts.cueWaiting = false;
+      updateCueBanner("");
+
+      if (ttsSingleMode) {
+        ttsSingleMode = false;
+        state.tts.playing = false;
+        state.tts.paused = false;
+        updateTtsPlayButton();
+        updateTtsStatus(state.tts.voices.length ? `${state.tts.voices.length} stemmen beschikbaar` : "Klaar");
+        renderScript();
+        return;
+      }
+
+      if (ttsQueueIndex < ttsQueue.length) {
+        state.tts.playing = true;
+        state.tts.paused = false;
+        updateTtsPlayButton();
+        speakNextInQueue();
+      } else {
+        state.tts.playing = false;
+        state.tts.paused = false;
+        updateTtsPlayButton();
+        updateTtsStatus("Klaar met voorlezen");
+        renderScript();
+      }
+    }
+
     function shouldSpeakLine(line) {
       if (!line || line.type === "overgang") return false;
       if (line.type === "regie") return Boolean(state.tts.speakDirections);
       if (line.type === "dialoog") {
-        if (state.tts.skipMyRole && isMyRole(line.personage)) return false;
+        if (isOwnRoleCueLine(line)) return false;
         return Boolean(line.tekst && line.tekst.trim());
       }
       return false;
@@ -1410,6 +1525,12 @@
         const line = ttsQueue[ttsQueueIndex];
         ttsQueueIndex += 1;
 
+        // Bij een eigen rol in cue-oefening pauzeren we en laten de wachtrij op de volgende regel staan
+        if (isOwnRoleCueLine(line)) {
+          pauseForOwnCue(line);
+          return;
+        }
+
         if (!shouldSpeakLine(line)) continue;
 
         const utter = buildUtteranceForLine(line, (wasInterrupted) => {
@@ -1430,13 +1551,20 @@
       // Einde van de wachtrij bereikt
       state.tts.playing = false;
       state.tts.paused = false;
+      state.tts.cueWaiting = false;
       state.tts.speakingLineId = null;
+      updateCueBanner("");
       updateTtsPlayButton();
       updateTtsStatus("Klaar met voorlezen");
       renderScript();
     }
 
     function toggleTtsPlayback() {
+      if (state.tts.cueWaiting) {
+        resumeFromCue();
+        return;
+      }
+
       if (!state.tts.supported) {
         updateTtsStatus("Web Speech API is niet beschikbaar in deze browser.");
         return;
@@ -1465,7 +1593,6 @@
         return;
       }
 
-      // Start vanaf huidige actieve regel (of begin)
       const visible = getVisibleLines();
       if (visible.length === 0) return;
       const startIdx = Math.max(0, visible.findIndex(l => l.id === state.activeLineId));
@@ -1479,6 +1606,8 @@
       ttsQueueIndex = 0;
       state.tts.playing = true;
       state.tts.paused = false;
+      state.tts.cueWaiting = false;
+      updateCueBanner("");
       updateTtsPlayButton();
       speakNextInQueue();
     }
@@ -1494,7 +1623,9 @@
       ttsSingleMode = false;
       state.tts.playing = false;
       state.tts.paused = false;
+      state.tts.cueWaiting = false;
       state.tts.speakingLineId = null;
+      updateCueBanner("");
       updateTtsPlayButton();
       renderScript();
       updateTtsStatus(state.tts.voices.length ? `${state.tts.voices.length} stemmen beschikbaar` : "Gestopt");
@@ -1529,6 +1660,11 @@
     }
 
     function speakNextLineOrCue() {
+      if (state.tts.cueWaiting) {
+        resumeFromCue();
+        return;
+      }
+
       if (!state.tts.supported) {
         updateTtsStatus("Web Speech API wordt niet ondersteund.");
         return;
@@ -1537,16 +1673,23 @@
       if (visible.length === 0) return;
 
       const curIdx = visible.findIndex(l => l.id === state.activeLineId);
-      // Zoek huidige of eerstvolgende voorleesbare regel (met respect voor skipMyRole)
       for (let i = Math.max(0, curIdx); i < visible.length; i++) {
         const candidate = visible[i];
+
+        if (isOwnRoleCueLine(candidate)) {
+          ttsQueue = visible.slice(i + 1);
+          ttsQueueIndex = 0;
+          ttsSingleMode = false;
+          pauseForOwnCue(candidate);
+          return;
+        }
+
         const isSpokenCandidate =
           (candidate.type === "dialoog" && !(state.tts.skipMyRole && isMyRole(candidate.personage))) ||
           (candidate.type === "regie" && state.tts.speakDirections);
 
         if (isSpokenCandidate && candidate.tekst) {
           state.activeLineId = candidate.id;
-          // Zet volgende regel alvast klaar als actieve regel na deze beurt
           const nextCandidate = visible.slice(i + 1).find(l => l.type === "dialoog" || l.type === "regie");
           stopTtsPlayback();
           ttsSingleMode = true;
@@ -1608,7 +1751,6 @@
         notice.textContent = `${state.tts.voices.length} systeemstemmen geladen (${nlCount} Nederlands/Vlaams). Pas eventueel tempo en toonhoogte aan om rollen extra herkenbaar te maken.`;
       }
 
-      // Globale besturing bijwerken
       const gVoice = document.getElementById("globalVoiceSelect");
       gVoice.innerHTML = buildVoiceOptionsHtml(state.tts.global.voiceURI);
       document.getElementById("globalRateRange").value = state.tts.global.rate;
@@ -1616,7 +1758,6 @@
       document.getElementById("globalPitchRange").value = state.tts.global.pitch;
       document.getElementById("globalPitchVal").textContent = state.tts.global.pitch.toFixed(2);
 
-      // Rollen + Regie lijst opbouwen
       const listEl = document.getElementById("roleTtsList");
       const roleEntries = [
         ...getAllScriptRoles().map(r => ({ key: r, label: r, isRegie: false })),
@@ -1758,12 +1899,11 @@
     };
   </script>
   <script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    });
-  }
-</script>
-
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
