@@ -45,6 +45,12 @@
       animation: ttsPulse 1.2s ease-in-out infinite;
     }
   </style>
+  <link rel="manifest" href="./manifest.json" />
+<meta name="theme-color" content="#121316" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="TekstStudio" />
+
 </head>
 <body class="bg-[#faf8f5] text-stone-800 dark:bg-[#161514] dark:text-stone-200 font-sans antialiased transition-colors duration-200 selection:bg-amber-200 selection:text-stone-900 dark:selection:bg-amber-800 dark:selection:text-stone-100">
 
@@ -1743,5 +1749,13 @@
       }
     };
   </script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+</script>
+
 </body>
 </html>
