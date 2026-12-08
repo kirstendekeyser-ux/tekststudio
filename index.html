@@ -218,6 +218,28 @@
           </div>
         </section>
 
+        <!-- 6. Audio-bundel (Export / Import) -->
+        <section class="pt-2 border-t border-stone-200 dark:border-stone-800">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Audio-bundel</h2>
+            <span id="audioBundleCountBadge" class="text-[11px] font-medium text-stone-500 dark:text-stone-400">0 opnames</span>
+          </div>
+          <div class="bg-white/70 dark:bg-stone-900/60 border border-stone-200 dark:border-stone-800 rounded-xl p-3 space-y-2">
+            <button onclick="exportAudioBundle()" class="w-full py-1.5 px-3 rounded-lg bg-stone-800 hover:bg-stone-700 dark:bg-stone-200 dark:hover:bg-white text-white dark:text-stone-900 text-xs font-medium transition-colors flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Exporteer audio-bundel</span>
+            </button>
+            <button onclick="triggerImportAudioBundle()" class="w-full py-1.5 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-300 transition-colors flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>Importeer audio-bundel</span>
+            </button>
+            <input type="file" id="importAudioBundleInput" accept=".json,.tsaudio,application/json" class="hidden" onchange="handleImportAudioBundleFile(event)" />
+            <p id="audioBundleStatus" class="text-[11px] text-stone-500 dark:text-stone-400 leading-snug">
+              Deel ingesproken cues &amp; regels als bundelbestand.
+            </p>
+          </div>
+        </section>
+
       </div>
     </aside>
 
@@ -1547,17 +1569,187 @@
         const ids = new Set();
         (records || []).forEach(rec => {
           if (rec && rec.blob && typeof rec.lineIndex === "number") {
-            ids.add(`line_${rec.lineIndex}`);
+            ids.add(`${rec.lineIndex}`);
           }
         });
         state.recordedLineIds = ids;
       } catch (e) {
         state.recordedLineIds = new Set();
       }
+      updateAudioBundleBadge();
+    }
+
+    function updateAudioBundleBadge() {
+      const badge = document.getElementById("audioBundleCountBadge");
+      if (!badge) return;
+      const count = state.recordedLineIds ? state.recordedLineIds.size : 0;
+      badge.textContent = count === 1 ? "1 opname" : `${count} opnames`;
+    }
+
+    function setAudioBundleStatus(msg) {
+      const el = document.getElementById("audioBundleStatus");
+      if (el) el.textContent = msg;
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = String(reader.result || "");
+          const commaIdx = res.indexOf(",");
+          resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+        };
+        reader.onerror = () => reject(reader.error || new Error("Kon audio niet encoderen."));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function base64ToBlob(base64, mimeType = "audio/webm") {
+      const binaryStr = atob(base64);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mimeType || "audio/webm" });
+    }
+
+    async function exportAudioBundle() {
+      stopTtsPlayback();
+      if (state.recordingLineId) {
+        await stopLineRecording(false);
+      }
+
+      const scriptId = getCurrentScriptId();
+      const records = await getAllAudioForScript(scriptId);
+      const validRecords = (records || []).filter(r => r && r.blob && r.blob.size > 0);
+
+      if (validRecords.length === 0) {
+        setAudioBundleStatus("Geen opnames gevonden om te exporteren voor dit script.");
+        updateTtsStatus("Geen opnames om te exporteren.");
+        return;
+      }
+
+      try {
+        setAudioBundleStatus("Bundel wordt voorbereid...");
+        const items = [];
+        for (const rec of validRecords) {
+          const base64 = await blobToBase64(rec.blob);
+          items.push({
+            lineIndex: rec.lineIndex,
+            role: rec.role || "",
+            text: rec.normalizedText || "",
+            textHash: rec.textHash || "",
+            mimeType: rec.mimeType || rec.blob.type || "audio/webm",
+            durationMs: rec.durationMs || 0,
+            updatedAt: rec.updatedAt || Date.now(),
+            audioBase64: base64
+          });
+        }
+
+        const bundle = {
+          format: "TekstStudioAudioBundle",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          scriptId,
+          scriptTitle: (state.script && state.script.titel) || "Script",
+          count: items.length,
+          items
+        };
+
+        const jsonStr = JSON.stringify(bundle);
+        const exportBlob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(exportBlob);
+        const a = document.createElement("a");
+        const safeName = `${scriptId}-audiobundel.json`;
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        setAudioBundleStatus(`${items.length} opname(s) geëxporteerd als ${safeName}.`);
+        updateTtsStatus(`Audio-bundel geëxporteerd (${items.length} regels).`);
+      } catch (err) {
+        console.error("Fout bij exporteren audio-bundel:", err);
+        setAudioBundleStatus("Exporteren mislukt: " + (err.message || "onbekende fout"));
+      }
+    }
+
+    function triggerImportAudioBundle() {
+      const input = document.getElementById("importAudioBundleInput");
+      if (!input) return;
+      input.value = "";
+      input.click();
+    }
+
+    async function handleImportAudioBundleFile(event) {
+      const file = event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+
+      stopTtsPlayback();
+      if (state.recordingLineId) {
+        await stopLineRecording(true);
+      }
+
+      try {
+        setAudioBundleStatus("Bundel wordt ingelezen...");
+        const rawText = await file.text();
+        const data = JSON.parse(rawText);
+
+        if (!data || !Array.isArray(data.items)) {
+          throw new Error("Ongeldig bundelformaat ('items' ontbreekt).");
+        }
+
+        const targetScriptId = getCurrentScriptId();
+        let importedCount = 0;
+
+        for (const item of data.items) {
+          if (!item || typeof item.lineIndex !== "number" || !item.audioBase64) continue;
+          const mimeType = item.mimeType || "audio/webm";
+          const blob = base64ToBlob(item.audioBase64, mimeType);
+          if (!blob || blob.size === 0) continue;
+
+          await saveLineAudio({
+            scriptId: targetScriptId,
+            lineIndex: item.lineIndex,
+            role: item.role || "",
+            text: item.text || "",
+            blob,
+            mimeType,
+            durationMs: item.durationMs || 0
+          });
+          importedCount += 1;
+        }
+
+        await refreshRecordedLineIds();
+        renderScript();
+        setAudioBundleStatus(`${importedCount} opname(s) geïmporteerd en opgeslagen.`);
+        updateTtsStatus(`Audio-bundel geïmporteerd (${importedCount} regels).`);
+      } catch (err) {
+        console.error("Fout bij importeren audio-bundel:", err);
+        setAudioBundleStatus("Importeren mislukt: " + (err.message || "ongeldig bestand"));
+        updateTtsStatus("Fout bij importeren van audio-bundel.");
+      }
+    }
+
+    function extractLineIndexFromId(lineId) {
+      if (!lineId) return NaN;
+      const str = String(lineId);
+      const dashParts = str.split("-");
+      if (dashParts.length >= 2) {
+        const n = parseInt(dashParts[1], 10);
+        if (!Number.isNaN(n)) return n;
+      }
+      const match = str.match(/(\d+)$/);
+      return match ? parseInt(match[1], 10) : NaN;
     }
 
     function hasLineAudio(lineId) {
-      return state.recordedLineIds && state.recordedLineIds.has(lineId);
+      const idx = extractLineIndexFromId(lineId);
+      if (Number.isNaN(idx)) return false;
+      return state.recordedLineIds && state.recordedLineIds.has(`${idx}`);
     }
 
     // MediaRecorder opname per regel
@@ -1621,8 +1813,7 @@
           if (!discard && lineId && chunks.length > 0) {
             const blob = new Blob(chunks, { type: mimeType });
             const line = getVisibleLines().find(l => l.id === lineId);
-            const parts = String(lineId).split("-");
-            const lineIndex = parts.length >= 2 ? parseInt(parts[1], 10) : NaN;
+            const lineIndex = extractLineIndexFromId(lineId);
 
             if (!Number.isNaN(lineIndex) && blob.size > 0) {
               try {
@@ -1728,8 +1919,7 @@
         await stopLineRecording(true);
       }
       stopTtsPlayback();
-      const parts = String(lineId).split("-");
-      const lineIndex = parts.length >= 2 ? parseInt(parts[1], 10) : NaN;
+      const lineIndex = extractLineIndexFromId(lineId);
       if (Number.isNaN(lineIndex)) return;
 
       try {
