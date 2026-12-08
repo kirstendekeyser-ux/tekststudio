@@ -706,11 +706,20 @@
       let inPersonages = false;
 
       const scenePattern = /^(sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i;
-      const speakerPattern = /^([A-ZÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,35}?)\s*:\s*(.*)$/;
+      const dutchNumberScenePattern = /^(een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)\s+(een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien|slot)\b/i;
+      const speakerPattern = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,40}?)\s*:\s*(.*)$/;
+      const nonSpeakerPrefixes = /^(tel|telefoon|fax|e-?mail|email|www|http|https|adres|datum|pagina|isbn|btw|iban)\b/i;
       const wholeAsterisk = /^\*[^*\n]+\*$/;
       const wholeParens = /^\([^()\n]+\)$/;
 
-      for (const line of lines) {
+      function formatRoleName(rawName) {
+        const trimmed = rawName.trim().replace(/\s+/g, " ");
+        return trimmed.replace(/(^|\s+)([a-zà-ÿ])/g, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
+      }
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
         if (line.toUpperCase() === "EINDE") {
           currentScene.blokken.push({ type: "overgang", tekst: "EINDE" });
           scenes.push(currentScene);
@@ -732,12 +741,34 @@
           continue;
         }
 
+        if (dutchNumberScenePattern.test(line)) {
+          if (currentScene.blokken.length > 0 || currentScene.titel !== "Intro / Voorwerk") {
+            scenes.push(currentScene);
+          }
+          const nextLine = lines[i + 1];
+          const hasSubTitle = nextLine && nextLine === nextLine.toLowerCase() && !nextLine.includes(":") && nextLine.length < 60;
+          const sceneTitle = hasSubTitle
+            ? `${line.toUpperCase()} — ${nextLine.trim()}`
+            : line.toUpperCase();
+          if (hasSubTitle) i += 1;
+
+          currentScene = { titel: sceneTitle, blokken: [] };
+          lastSpeaker = null;
+          inPersonages = false;
+          continue;
+        }
+
         if (line.toLowerCase().startsWith("personages")) {
           inPersonages = true;
           continue;
         }
 
         if (inPersonages) {
+          continue;
+        }
+
+        // Sla colofon- en contactregels over zodat Tel/Fax/E-mail niet als rollen verschijnen
+        if (nonSpeakerPrefixes.test(line)) {
           continue;
         }
 
@@ -752,18 +783,24 @@
 
         const spkMatch = line.match(speakerPattern);
         if (spkMatch) {
-          const speaker = spkMatch[1].trim();
+          const rawSpeaker = spkMatch[1].trim();
           const dialogue = spkMatch[2].trim();
-          lastSpeaker = speaker;
-          const segments = splitInlineStageDirections(dialogue);
-          for (const seg of segments) {
-            if (seg.type === "regie") {
-              currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
-            } else {
-              currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
+
+          // Vermijd dat tijden (14:30) of contactlabels als spreker worden gezien
+          const looksLikeTime = /^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(dialogue);
+          if (!looksLikeTime && !nonSpeakerPrefixes.test(rawSpeaker)) {
+            const speaker = formatRoleName(rawSpeaker);
+            lastSpeaker = speaker;
+            const segments = splitInlineStageDirections(dialogue);
+            for (const seg of segments) {
+              if (seg.type === "regie") {
+                currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
+              } else if (seg.tekst) {
+                currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
+              }
             }
+            continue;
           }
-          continue;
         }
 
         if (lastSpeaker && !/[.!?]$/.test(line)) {
@@ -771,7 +808,7 @@
           for (const seg of segments) {
             if (seg.type === "regie") {
               currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
-            } else {
+            } else if (seg.tekst) {
               currentScene.blokken.push({ type: "dialoog", personage: lastSpeaker, tekst: seg.tekst });
             }
           }
@@ -835,7 +872,7 @@
 
       const select = document.getElementById("roleSelect");
       select.innerHTML = `<option value="ALL">Alle rollen</option>`;
-      Array.from(roles).sort().forEach(role => {
+      Array.from(roles).sort((a, b) => a.localeCompare(b, "nl")).forEach(role => {
         const opt = document.createElement("option");
         opt.value = role;
         opt.textContent = role;
@@ -1074,7 +1111,6 @@
     }
 
     function handleLineClick(id, isMine, event) {
-      // Als we op een cue wachten op deze regel, laat de globale tik-handler het hervatten afhandelen
       if (state.tts.cueWaiting && state.activeLineId === id) {
         return;
       }
@@ -1156,13 +1192,11 @@
       }
     }
 
-    // Sneltoetsen op desktop
     document.addEventListener("keydown", (e) => {
       const tag = document.activeElement?.tagName;
       const isEditable = document.activeElement?.isContentEditable;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isEditable) return;
 
-      // Tijdens cue-oefening hervat Spatie direct het afspelen vanaf de volgende regel
       if ((e.code === "Space" || e.key === " ") && state.tts.cueWaiting) {
         e.preventDefault();
         resumeFromCue();
@@ -1194,7 +1228,6 @@
       }
     });
 
-    // Tikken op het scherm hervat het script wanneer de app op jouw cue wacht (mobiel & desktop)
     document.addEventListener("click", (event) => {
       if (!state.tts.cueWaiting) return;
 
@@ -1466,7 +1499,6 @@
       });
     }
 
-    // Audio-afspeler met runToken / sessie-check en automatische TTS-fallback
     let activeAudioEl = null;
     let activeAudioUrl = null;
     let playbackRunToken = 0;
@@ -1752,7 +1784,6 @@
       return state.recordedLineIds && state.recordedLineIds.has(`${idx}`);
     }
 
-    // MediaRecorder opname per regel
     let activeMediaRecorder = null;
     let activeMicStream = null;
     let recordChunks = [];
@@ -1938,7 +1969,7 @@
     // =========================================================================
     const REGIE_ROLE_KEY = "__REGIE__";
     let ttsQueue = [];
-    let ttsQueueIndex = 0; // Wijst naar de eerstvolgende regel in ttsQueue
+    let ttsQueueIndex = 0;
     let ttsSingleMode = false;
 
     function getAllScriptRoles() {
@@ -1950,7 +1981,7 @@
           }
         });
       });
-      return Array.from(roles).sort();
+      return Array.from(roles).sort((a, b) => a.localeCompare(b, "nl"));
     }
 
     function getRoleTtsConfig(roleKey) {
@@ -2154,7 +2185,6 @@
         const line = ttsQueue[ttsQueueIndex];
         ttsQueueIndex += 1;
 
-        // Bij een eigen rol in cue-oefening pauzeren we en laten de wachtrij op de volgende regel staan
         if (isOwnRoleCueLine(line)) {
           pauseForOwnCue(line);
           return;
@@ -2173,7 +2203,6 @@
           updateTtsStatus(`Opname: ${who}`);
         };
 
-        // 1. Eerst kijken of er een ingesproken audio-opname voor deze regel bestaat
         const playedAudio = await tryPlayStoredAudioForLine(line, token, markPlayingLine);
         if (!isPlaybackTokenValid(token)) return;
 
@@ -2182,7 +2211,6 @@
           return;
         }
 
-        // 2. Geen opname aanwezig -> terugvallen op Web Speech API (TTS)
         if (!state.tts.supported) continue;
 
         const utter = buildUtteranceForLine(line, (wasInterrupted) => {
@@ -2200,7 +2228,6 @@
         }
       }
 
-      // Einde van de wachtrij bereikt
       state.tts.playing = false;
       state.tts.paused = false;
       state.tts.cueWaiting = false;
