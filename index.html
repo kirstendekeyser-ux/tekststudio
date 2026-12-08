@@ -476,6 +476,8 @@
       darkTheme: false,
       activeLineId: null,
       revealedLines: new Set(),
+      recordedLineIds: new Set(),
+      recordingLineId: null,
       notes: {},
       editingNoteLineId: null,
       tts: {
@@ -942,14 +944,22 @@
         }
 
         if (line.type === "regie") {
+          const isRec = state.recordingLineId === line.id;
+          const hasAudio = hasLineAudio(line.id);
           html += `
             <div id="line-${line.id}" onclick="setActiveLine('${line.id}')" class="group relative px-4 py-2.5 rounded-xl cursor-pointer transition-all border ${speakingRing} ${
+              isRec ? "ring-2 ring-red-500 bg-red-50/70 dark:bg-red-950/30 border-red-400" : ""
+            } ${
               isActive
                 ? "bg-amber-50/70 dark:bg-stone-900 border-amber-400/70 dark:border-amber-600/60 shadow-xs"
                 : "bg-stone-100/70 dark:bg-stone-900/40 border-transparent hover:border-stone-200 dark:hover:border-stone-800"
             }">
-              <div class="flex items-start justify-between gap-3">
-                <p class="text-sm italic text-stone-600 dark:text-stone-400 leading-relaxed flex-1">${isSpeaking ? '<span class="inline-block w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400 mr-2 align-middle tts-speaking-dot"></span>' : ''}${escapeHtml(line.tekst)}</p>
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-sm italic text-stone-600 dark:text-stone-400 leading-relaxed flex-1">${isSpeaking ? '<span class="inline-block w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400 mr-2 align-middle tts-speaking-dot"></span>' : ''}${hasAudio ? '<span class="inline-block text-[10px] not-italic font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 mr-1.5 align-middle">Audio</span>' : ''}${escapeHtml(line.tekst)}</p>
+                <button onclick="event.stopPropagation(); toggleLineRecording('${line.id}')" title="${isRec ? 'Opname stoppen & opslaan' : 'Regel inspreken'}" class="${isRec ? 'opacity-100 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40' : 'opacity-70 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400'} p-1 rounded-lg transition-all shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                </button>
+                ${hasAudio && !isRec ? `<button onclick="event.stopPropagation(); deleteStoredLineAudio('${line.id}')" title="Opname verwijderen" class="opacity-0 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400 p-1 rounded-lg transition-opacity shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` : ""}
                 <button onclick="event.stopPropagation(); speakSingleLine('${line.id}')" title="Spreek regel voor" class="opacity-0 group-hover:opacity-100 text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 p-1 rounded-lg transition-opacity shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
                 </button>
@@ -966,6 +976,8 @@
         // Dialoog-regel
         const mine = isMyRole(line.personage);
         const isRevealed = state.revealedLines.has(line.id);
+        const isRec = state.recordingLineId === line.id;
+        const hasAudio = hasLineAudio(line.id);
         let displayText = escapeHtml(line.tekst);
         let textClass = "text-stone-800 dark:text-stone-100";
 
@@ -977,24 +989,33 @@
 
         html += `
           <div id="line-${line.id}" onclick="handleLineClick('${line.id}', ${mine}, event)" class="group relative px-4 py-3.5 rounded-xl cursor-pointer transition-all border ${speakingRing} ${
+            isRec ? "ring-2 ring-red-500 bg-red-50/70 dark:bg-red-950/30 border-red-400" : ""
+          } ${
             mine ? "border-l-4 border-l-amber-600 dark:border-l-amber-500" : ""
           } ${
             isActive
               ? "bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 shadow-sm ring-1 ring-amber-500/30"
               : "bg-white/60 dark:bg-stone-900/30 border-stone-200/60 dark:border-stone-800/60 hover:bg-white dark:hover:bg-stone-900/70"
           }">
-            <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center flex-wrap gap-2 mb-1">
                   ${isSpeaking ? '<span class="inline-block w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400 tts-speaking-dot"></span>' : ''}
+                  ${isRec ? '<span class="inline-block w-2 h-2 rounded-full bg-red-600 dark:bg-red-400 animate-pulse"></span>' : ''}
                   <span class="text-xs font-bold uppercase tracking-wider ${
                     mine ? "text-amber-700 dark:text-amber-400" : "text-stone-500 dark:text-stone-400"
                   }">${escapeHtml(line.personage || "")}</span>
                   ${mine ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">Jij</span>` : ""}
+                  ${hasAudio ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold">Audio</span>` : ""}
+                  ${isRec ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-red-600 text-white font-semibold">Opnemen... (klik microfoon om te stoppen)</span>` : ""}
                   ${isCueHere ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-600 text-white font-semibold">Wacht op jouw cue — tik of Spatie</span>` : ""}
                 </div>
                 <p class="text-[15px] leading-relaxed ${textClass}">${displayText}</p>
               </div>
+              <button onclick="event.stopPropagation(); toggleLineRecording('${line.id}')" title="${isRec ? 'Opname stoppen & opslaan' : 'Regel inspreken'}" class="${isRec ? 'opacity-100 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40' : 'opacity-70 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400'} p-1.5 rounded-lg transition-all shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+              </button>
+              ${hasAudio && !isRec ? `<button onclick="event.stopPropagation(); deleteStoredLineAudio('${line.id}')" title="Opname verwijderen" class="opacity-0 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 rounded-lg transition-opacity shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` : ""}
               <button onclick="event.stopPropagation(); speakSingleLine('${line.id}')" title="Spreek regel voor" class="opacity-0 group-hover:opacity-100 text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 p-1.5 rounded-lg transition-opacity shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
               </button>
@@ -1251,7 +1272,7 @@
 
         populateRoles();
         renderSceneList();
-        renderScript();
+        refreshRecordedLineIds().then(() => renderScript());
         closeImportModal();
       } catch (err) {
         errBox.textContent = "Fout bij importeren: " + err.message;
@@ -1517,6 +1538,209 @@
       }
 
       return false;
+    }
+
+    async function refreshRecordedLineIds() {
+      try {
+        const scriptId = getCurrentScriptId();
+        const records = await getAllAudioForScript(scriptId);
+        const ids = new Set();
+        (records || []).forEach(rec => {
+          if (rec && rec.blob && typeof rec.lineIndex === "number") {
+            ids.add(`line_${rec.lineIndex}`);
+          }
+        });
+        state.recordedLineIds = ids;
+      } catch (e) {
+        state.recordedLineIds = new Set();
+      }
+    }
+
+    function hasLineAudio(lineId) {
+      return state.recordedLineIds && state.recordedLineIds.has(lineId);
+    }
+
+    // MediaRecorder opname per regel
+    let activeMediaRecorder = null;
+    let activeMicStream = null;
+    let recordChunks = [];
+    let recordStartTime = 0;
+
+    function pickSupportedAudioMimeType() {
+      if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+        return "";
+      }
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus"
+      ];
+      for (const mime of candidates) {
+        if (MediaRecorder.isTypeSupported(mime)) {
+          return mime;
+        }
+      }
+      return "";
+    }
+
+    function cleanupRecorderResources() {
+      if (activeMediaRecorder) {
+        activeMediaRecorder.ondataavailable = null;
+        activeMediaRecorder.onstop = null;
+        activeMediaRecorder.onerror = null;
+        activeMediaRecorder = null;
+      }
+      if (activeMicStream) {
+        try {
+          activeMicStream.getTracks().forEach(t => t.stop());
+        } catch (e) {}
+        activeMicStream = null;
+      }
+      recordChunks = [];
+      state.recordingLineId = null;
+    }
+
+    async function stopLineRecording(discard = false) {
+      if (!activeMediaRecorder) {
+        cleanupRecorderResources();
+        renderScript();
+        return;
+      }
+
+      const recorder = activeMediaRecorder;
+      const lineId = state.recordingLineId;
+      const elapsedMs = Date.now() - recordStartTime;
+
+      return new Promise((resolve) => {
+        recorder.onstop = async () => {
+          const chunks = recordChunks.slice();
+          const mimeType = recorder.mimeType || pickSupportedAudioMimeType() || "audio/webm";
+          cleanupRecorderResources();
+
+          if (!discard && lineId && chunks.length > 0) {
+            const blob = new Blob(chunks, { type: mimeType });
+            const line = getVisibleLines().find(l => l.id === lineId);
+            const parts = String(lineId).split("-");
+            const lineIndex = parts.length >= 2 ? parseInt(parts[1], 10) : NaN;
+
+            if (!Number.isNaN(lineIndex) && blob.size > 0) {
+              try {
+                await saveLineAudio({
+                  scriptId: getCurrentScriptId(),
+                  lineIndex,
+                  role: (line && line.personage) || (line && line.type === "regie" ? "Regie" : ""),
+                  text: (line && line.tekst) || "",
+                  blob,
+                  mimeType: blob.type || mimeType,
+                  durationMs: Math.max(0, elapsedMs)
+                });
+                await refreshRecordedLineIds();
+                updateTtsStatus("Opname opgeslagen voor regel.");
+              } catch (err) {
+                console.error("Fout bij opslaan opname:", err);
+                updateTtsStatus("Kon opname niet opslaan.");
+              }
+            }
+          } else if (discard) {
+            updateTtsStatus("Opname geannuleerd.");
+          }
+
+          renderScript();
+          resolve();
+        };
+
+        try {
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          } else {
+            cleanupRecorderResources();
+            renderScript();
+            resolve();
+          }
+        } catch (e) {
+          cleanupRecorderResources();
+          renderScript();
+          resolve();
+        }
+      });
+    }
+
+    async function toggleLineRecording(lineId) {
+      if (state.recordingLineId === lineId) {
+        await stopLineRecording(false);
+        return;
+      }
+
+      if (state.recordingLineId) {
+        await stopLineRecording(false);
+      }
+
+      stopTtsPlayback();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+        updateTtsStatus("Microfoonopname wordt niet ondersteund in deze browser.");
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        activeMicStream = stream;
+        recordChunks = [];
+        recordStartTime = Date.now();
+
+        const mimeType = pickSupportedAudioMimeType();
+        const options = mimeType ? { mimeType, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 };
+        let recorder;
+        try {
+          recorder = new MediaRecorder(stream, options);
+        } catch (e) {
+          recorder = new MediaRecorder(stream);
+        }
+
+        activeMediaRecorder = recorder;
+        state.recordingLineId = lineId;
+
+        recorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) {
+            recordChunks.push(event.data);
+          }
+        };
+
+        recorder.onerror = () => {
+          cleanupRecorderResources();
+          updateTtsStatus("Fout tijdens audio-opname.");
+          renderScript();
+        };
+
+        recorder.start(200);
+        updateTtsStatus("Bezig met opnemen... klik nogmaals op de opnameknop om te stoppen.");
+        renderScript();
+      } catch (err) {
+        cleanupRecorderResources();
+        updateTtsStatus("Geen toegang tot microfoon (controleer browserrechten).");
+        renderScript();
+      }
+    }
+
+    async function deleteStoredLineAudio(lineId) {
+      if (state.recordingLineId === lineId) {
+        await stopLineRecording(true);
+      }
+      stopTtsPlayback();
+      const parts = String(lineId).split("-");
+      const lineIndex = parts.length >= 2 ? parseInt(parts[1], 10) : NaN;
+      if (Number.isNaN(lineIndex)) return;
+
+      try {
+        await deleteLineAudio(getCurrentScriptId(), lineIndex);
+        await refreshRecordedLineIds();
+        updateTtsStatus("Opname verwijderd; regel valt weer terug op TTS.");
+        renderScript();
+      } catch (err) {
+        console.error("Kon opname niet verwijderen:", err);
+        updateTtsStatus("Fout bij verwijderen van opname.");
+      }
     }
 
     // =========================================================================
@@ -2128,7 +2352,7 @@
       populateRoles();
       updateModeButtons();
       renderSceneList();
-      renderScript();
+      refreshRecordedLineIds().then(() => renderScript());
 
       if (state.tts.supported) {
         refreshVoices();
