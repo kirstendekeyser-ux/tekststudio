@@ -1308,6 +1308,218 @@
     }
 
     // =========================================================================
+    // 8A. INDEXEDDB AUDIO-OPSLAG PER REGEL
+    // =========================================================================
+    const AUDIO_DB_NAME = "TekstStudioAudioDB";
+    const AUDIO_DB_VERSION = 1;
+    const AUDIO_STORE_NAME = "lineAudio";
+
+    function getCurrentScriptId() {
+      const titel = (state.script && state.script.titel) || "script";
+      return titel
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "script";
+    }
+
+    function normalizeLineText(text = "") {
+      return String(text)
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function simpleHash(str = "") {
+      let hash = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return (hash >>> 0).toString(36);
+    }
+
+    function makeLineRecordId(scriptId, lineIndex) {
+      return `${scriptId}::${lineIndex}`;
+    }
+
+    function openAudioDb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+          reject(new Error("IndexedDB wordt niet ondersteund in deze browser."));
+          return;
+        }
+        const request = indexedDB.open(AUDIO_DB_NAME, AUDIO_DB_VERSION);
+
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(AUDIO_STORE_NAME)) {
+            const store = db.createObjectStore(AUDIO_STORE_NAME, { keyPath: "id" });
+            store.createIndex("by_scriptId", "scriptId", { unique: false });
+          }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function saveLineAudio({ scriptId, lineIndex, role = "", text = "", blob, mimeType = "", durationMs = 0 }) {
+      const db = await openAudioDb();
+      const normText = normalizeLineText(text);
+      const record = {
+        id: makeLineRecordId(scriptId, lineIndex),
+        scriptId,
+        lineIndex,
+        role: String(role || "").trim(),
+        normalizedText: normText,
+        textHash: simpleHash(`${normalizeLineText(role)}|${normText}`),
+        blob,
+        mimeType: mimeType || blob.type || "audio/webm",
+        durationMs,
+        updatedAt: Date.now()
+      };
+
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(AUDIO_STORE_NAME, "readwrite");
+        tx.objectStore(AUDIO_STORE_NAME).put(record);
+        tx.oncomplete = () => resolve(record);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getLineAudio(scriptId, lineIndex) {
+      const db = await openAudioDb();
+      const id = makeLineRecordId(scriptId, lineIndex);
+
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(AUDIO_STORE_NAME, "readonly");
+        const req = tx.objectStore(AUDIO_STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function deleteLineAudio(scriptId, lineIndex) {
+      const db = await openAudioDb();
+      const id = makeLineRecordId(scriptId, lineIndex);
+
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(AUDIO_STORE_NAME, "readwrite");
+        tx.objectStore(AUDIO_STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getAllAudioForScript(scriptId) {
+      const db = await openAudioDb();
+
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(AUDIO_STORE_NAME, "readonly");
+        const index = tx.objectStore(AUDIO_STORE_NAME).index("by_scriptId");
+        const req = index.getAll(scriptId);
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // Audio-afspeler met runToken / sessie-check en automatische TTS-fallback
+    let activeAudioEl = null;
+    let activeAudioUrl = null;
+    let playbackRunToken = 0;
+
+    function nextPlaybackToken() {
+      playbackRunToken += 1;
+      return playbackRunToken;
+    }
+
+    function isPlaybackTokenValid(token) {
+      return token === playbackRunToken && state.tts.playing && !state.tts.paused && !state.tts.cueWaiting;
+    }
+
+    function stopCurrentAudioPlayback() {
+      if (activeAudioEl) {
+        activeAudioEl.onended = null;
+        activeAudioEl.onerror = null;
+        activeAudioEl.pause();
+        activeAudioEl.src = "";
+        activeAudioEl = null;
+      }
+      if (activeAudioUrl) {
+        URL.revokeObjectURL(activeAudioUrl);
+        activeAudioUrl = null;
+      }
+    }
+
+    function playAudioBlob(blob, token, onStart) {
+      return new Promise((resolve, reject) => {
+        if (!isPlaybackTokenValid(token)) {
+          resolve({ played: false, reason: "cancelled" });
+          return;
+        }
+
+        stopCurrentAudioPlayback();
+
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio();
+        activeAudioEl = audio;
+        activeAudioUrl = url;
+
+        const cleanup = () => {
+          if (activeAudioEl === audio) {
+            activeAudioEl = null;
+          }
+          if (activeAudioUrl === url) {
+            URL.revokeObjectURL(url);
+            activeAudioUrl = null;
+          }
+        };
+
+        audio.onended = () => {
+          cleanup();
+          resolve({ played: true });
+        };
+
+        audio.onerror = (err) => {
+          cleanup();
+          reject(err || new Error("Audio playback failed"));
+        };
+
+        audio.src = url;
+        if (typeof onStart === "function") {
+          onStart();
+        }
+        audio.play().catch((err) => {
+          cleanup();
+          reject(err);
+        });
+      });
+    }
+
+    async function tryPlayStoredAudioForLine(line, token, onStart) {
+      if (!line || !isPlaybackTokenValid(token)) return false;
+
+      try {
+        const scriptId = getCurrentScriptId();
+        const lineIndex = parseInt(String(line.id).split("-")[1], 10);
+        if (Number.isNaN(lineIndex)) return false;
+
+        const record = await getLineAudio(scriptId, lineIndex);
+        if (!isPlaybackTokenValid(token)) return false;
+
+        if (record && record.blob) {
+          const res = await playAudioBlob(record.blob, token, onStart);
+          if (!isPlaybackTokenValid(token)) return true;
+          return Boolean(res && res.played);
+        }
+      } catch (err) {
+        console.warn("Geen opgeslagen audio afgespeeld, terugval op TTS:", err);
+      }
+
+      return false;
+    }
+
+    // =========================================================================
     // 8B. TEXT-TO-SPEECH & CUE-OEFENING (WEB SPEECH API)
     // =========================================================================
     const REGIE_ROLE_KEY = "__REGIE__";
@@ -1419,6 +1631,8 @@
     }
 
     function pauseForOwnCue(line) {
+      nextPlaybackToken();
+      stopCurrentAudioPlayback();
       try {
         window.speechSynthesis.cancel();
       } catch (e) {}
@@ -1518,10 +1732,11 @@
       return utter;
     }
 
-    function speakNextInQueue() {
-      if (!state.tts.playing || state.tts.paused) return;
+    async function speakNextInQueue(token = playbackRunToken) {
+      if (!isPlaybackTokenValid(token)) return;
 
       while (ttsQueueIndex < ttsQueue.length) {
+        if (!isPlaybackTokenValid(token)) return;
         const line = ttsQueue[ttsQueueIndex];
         ttsQueueIndex += 1;
 
@@ -1533,9 +1748,32 @@
 
         if (!shouldSpeakLine(line)) continue;
 
+        const markPlayingLine = () => {
+          if (!isPlaybackTokenValid(token)) return;
+          state.tts.speakingLineId = line.id;
+          state.activeLineId = line.id;
+          renderScript();
+          const el = document.getElementById(`line-${line.id}`);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+          const who = line.type === "regie" ? "Regie" : line.personage;
+          updateTtsStatus(`Opname: ${who}`);
+        };
+
+        // 1. Eerst kijken of er een ingesproken audio-opname voor deze regel bestaat
+        const playedAudio = await tryPlayStoredAudioForLine(line, token, markPlayingLine);
+        if (!isPlaybackTokenValid(token)) return;
+
+        if (playedAudio) {
+          speakNextInQueue(token);
+          return;
+        }
+
+        // 2. Geen opname aanwezig -> terugvallen op Web Speech API (TTS)
+        if (!state.tts.supported) continue;
+
         const utter = buildUtteranceForLine(line, (wasInterrupted) => {
-          if (wasInterrupted || !state.tts.playing) return;
-          speakNextInQueue();
+          if (wasInterrupted || !isPlaybackTokenValid(token)) return;
+          speakNextInQueue(token);
         });
 
         try {
@@ -1600,6 +1838,8 @@
       try {
         window.speechSynthesis.cancel();
       } catch (e) {}
+      const token = nextPlaybackToken();
+      stopCurrentAudioPlayback();
 
       ttsSingleMode = false;
       ttsQueue = visible.slice(startIdx);
@@ -1609,10 +1849,12 @@
       state.tts.cueWaiting = false;
       updateCueBanner("");
       updateTtsPlayButton();
-      speakNextInQueue();
+      speakNextInQueue(token);
     }
 
     function stopTtsPlayback() {
+      nextPlaybackToken();
+      stopCurrentAudioPlayback();
       if (state.tts.supported) {
         try {
           window.speechSynthesis.cancel();
