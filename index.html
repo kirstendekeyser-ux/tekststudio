@@ -700,25 +700,32 @@
       if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]*$/.test(trimmed)) return false;
 
       const words = trimmed.split(/\s+/);
-      // Een echte personagenaam bestaat uit maximaal 4 woorden (bijv. "Cathy", "Patrick als patricks zoon", "Vader van Julia")
       if (words.length > 4) return false;
 
-      // Blokkeer typische zinsbeginnen / voornaamwoorden / voegwoorden / telwoorden met dubbele punt
+      const lower = trimmed.toLowerCase();
+
       const blockedExact = new Set([
         "tel", "telefoon", "fax", "e-mail", "email", "www", "http", "https",
         "adres", "datum", "pagina", "isbn", "btw", "iban", "opmerking", "let op",
         "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien",
         "elf", "twaalf", "dertien", "veertien", "vijftien",
         "ik", "jij", "je", "hij", "zij", "ze", "wij", "we", "jullie",
+        "iemand", "niemand", "ieder", "iedereen",
         "dit", "dat", "deze", "die", "hier", "daar", "toen", "dus", "maar", "want", "omdat",
         "en", "of", "als", "zo", "nu", "dan", "nog", "al", "ook", "wel", "niet"
       ]);
-
-      const lower = trimmed.toLowerCase();
       if (blockedExact.has(lower)) return false;
 
-      // Als de kandidaat begint met een verbaal/zinspatroon zoals "dus ik dacht", blokkeren
-      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|toen|maar|want|omdat|als)\b/i.test(trimmed)) {
+      // Blokkeer zinsbeginnen en zinnen met werkwoorden/voornaamwoorden
+      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|iemand|niemand|ieder|iedereen|toen|maar|want|omdat|als|en|of)\b/i.test(trimmed)) {
+        return false;
+      }
+      if (/\b(zeggen|zegt|zei|vraagt|vroeg|antwoordt|antwoordde|zal|zullen|zou|zouden|kan|kunnen|kon|konden|moet|moeten|moest|wil|willen|wou|heeft|hebben|had|hadden|is|zijn|was|waren)\b/i.test(trimmed)) {
+        return false;
+      }
+
+      // Namen van 3-4 woorden zijn in toneelteksten doorgaans samengestelde rolbeschrijvingen (met 'van', 'als', 'der', 'den')
+      if (words.length >= 3 && !/\b(van|als|der|den)\b/i.test(trimmed)) {
         return false;
       }
 
@@ -828,6 +835,14 @@
 
           if (!looksLikeTime && isValidSpeakerCandidate(rawSpeaker)) {
             const speaker = formatRoleName(rawSpeaker);
+            const alreadyKnown = knownRolesInScript.has(speaker.toLowerCase());
+
+            // Een regel die eindigt op ':' zonder tekst erachter is zelden een nieuwe onbekende rol
+            if (!dialogue && !alreadyKnown) {
+              currentScene.blokken.push({ type: "regie", tekst: line });
+              continue;
+            }
+
             knownRolesInScript.add(speaker.toLowerCase());
             currentSpeaker = speaker;
 
