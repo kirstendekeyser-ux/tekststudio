@@ -571,7 +571,7 @@
         .replace(/[’‘]/g, "'")
         .replace(/[“”]/g, '"')
         .replace(/\ufeff/g, "")
-        .replace(/^[^\w\s(*]+(?=[A-ZÀ-ÿ])/gm, "")
+        .replace(/^[^\w\s(*]+(?=[A-ZÀ-ÿa-zà-ÿ])/gm, "")
         .replace(/[ \t]+/g, " ");
     }
 
@@ -655,13 +655,6 @@
           }
         }
 
-        if (
-          pageNum === 1 &&
-          !pageLines.some(l => /^(sc[eè]ne|akte|bedrijf|personages)\b/i.test(l))
-        ) {
-          pageLines = pageLines.filter(l => l.length <= 60 && l !== l.toLowerCase());
-        }
-
         allLines.push(...pageLines);
       }
 
@@ -696,26 +689,60 @@
       return segments;
     }
 
+    function formatRoleName(rawName) {
+      const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
+      return trimmed.replace(/(^|\s+)([a-zà-ÿ])/g, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
+    }
+
+    function isValidSpeakerCandidate(rawName) {
+      const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
+      if (!trimmed || trimmed.length > 32) return false;
+      if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]*$/.test(trimmed)) return false;
+
+      const words = trimmed.split(/\s+/);
+      // Een echte personagenaam bestaat uit maximaal 4 woorden (bijv. "Cathy", "Patrick als patricks zoon", "Vader van Julia")
+      if (words.length > 4) return false;
+
+      // Blokkeer typische zinsbeginnen / voornaamwoorden / voegwoorden / telwoorden met dubbele punt
+      const blockedExact = new Set([
+        "tel", "telefoon", "fax", "e-mail", "email", "www", "http", "https",
+        "adres", "datum", "pagina", "isbn", "btw", "iban", "opmerking", "let op",
+        "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien",
+        "elf", "twaalf", "dertien", "veertien", "vijftien",
+        "ik", "jij", "je", "hij", "zij", "ze", "wij", "we", "jullie",
+        "dit", "dat", "deze", "die", "hier", "daar", "toen", "dus", "maar", "want", "omdat",
+        "en", "of", "als", "zo", "nu", "dan", "nog", "al", "ook", "wel", "niet"
+      ]);
+
+      const lower = trimmed.toLowerCase();
+      if (blockedExact.has(lower)) return false;
+
+      // Als de kandidaat begint met een verbaal/zinspatroon zoals "dus ik dacht", blokkeren
+      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|toen|maar|want|omdat|als)\b/i.test(trimmed)) {
+        return false;
+      }
+
+      return true;
+    }
+
     function parseTxtScript(rawText, customTitle) {
       const cleaned = cleanText(rawText);
       const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
       const scenes = [];
       let currentScene = { titel: "Intro / Voorwerk", blokken: [] };
-      let lastSpeaker = null;
+      let currentSpeaker = null;
       let inPersonages = false;
 
       const scenePattern = /^(sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i;
-      const dutchNumberScenePattern = /^(een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)\s+(een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien|slot)\b/i;
-      const speakerPattern = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,40}?)\s*:\s*(.*)$/;
-      const nonSpeakerPrefixes = /^(tel|telefoon|fax|e-?mail|email|www|http|https|adres|datum|pagina|isbn|btw|iban)\b/i;
+      const dutchSceneHeadingPattern = /^(een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)\s+(een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien|slot)\s*$/i;
+      const speakerColonPattern = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,31}?)\s*:\s*(.*)$/;
+      const standaloneNamePattern = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{1,28}?):?\s*$/;
+      const nonSpeakerPrefixes = /^(tel|telefoon|fax|e-?mail|email|www|http|https|adres|datum|pagina|isbn|btw|iban|auteursbureau)\b/i;
       const wholeAsterisk = /^\*[^*\n]+\*$/;
       const wholeParens = /^\([^()\n]+\)$/;
 
-      function formatRoleName(rawName) {
-        const trimmed = rawName.trim().replace(/\s+/g, " ");
-        return trimmed.replace(/(^|\s+)([a-zà-ÿ])/g, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
-      }
+      const knownRolesInScript = new Set();
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -724,7 +751,7 @@
           currentScene.blokken.push({ type: "overgang", tekst: "EINDE" });
           scenes.push(currentScene);
           currentScene = { titel: "Einde", blokken: [] };
-          lastSpeaker = null;
+          currentSpeaker = null;
           continue;
         }
 
@@ -736,38 +763,50 @@
           const label = sceneMatch[1].toUpperCase();
           const rest = sceneMatch[2].trim();
           currentScene = { titel: rest ? `${label}: ${rest}` : label, blokken: [] };
-          lastSpeaker = null;
+          currentSpeaker = null;
           inPersonages = false;
           continue;
         }
 
-        if (dutchNumberScenePattern.test(line)) {
+        if (dutchSceneHeadingPattern.test(line)) {
           if (currentScene.blokken.length > 0 || currentScene.titel !== "Intro / Voorwerk") {
             scenes.push(currentScene);
           }
           const nextLine = lines[i + 1];
-          const hasSubTitle = nextLine && nextLine === nextLine.toLowerCase() && !nextLine.includes(":") && nextLine.length < 60;
+          const hasSubTitle =
+            nextLine &&
+            nextLine.length < 55 &&
+            !nextLine.includes(":") &&
+            !nextLine.endsWith(".") &&
+            !nextLine.endsWith("!") &&
+            !nextLine.endsWith("?") &&
+            nextLine === nextLine.toLowerCase() &&
+            !speakerColonPattern.test(nextLine);
+
           const sceneTitle = hasSubTitle
             ? `${line.toUpperCase()} — ${nextLine.trim()}`
             : line.toUpperCase();
           if (hasSubTitle) i += 1;
 
           currentScene = { titel: sceneTitle, blokken: [] };
-          lastSpeaker = null;
+          currentSpeaker = null;
           inPersonages = false;
           continue;
         }
 
-        if (line.toLowerCase().startsWith("personages")) {
+        if (/^personages\b/i.test(line)) {
           inPersonages = true;
           continue;
         }
 
         if (inPersonages) {
-          continue;
+          if (speakerColonPattern.test(line) || dutchSceneHeadingPattern.test(line) || scenePattern.test(line)) {
+            inPersonages = false;
+          } else {
+            continue;
+          }
         }
 
-        // Sla colofon- en contactregels over zodat Tel/Fax/E-mail niet als rollen verschijnen
         if (nonSpeakerPrefixes.test(line)) {
           continue;
         }
@@ -777,46 +816,70 @@
             type: "regie",
             tekst: line.slice(1, -1).trim(),
           });
-          lastSpeaker = null;
+          currentSpeaker = null;
           continue;
         }
 
-        const spkMatch = line.match(speakerPattern);
+        const spkMatch = line.match(speakerColonPattern);
         if (spkMatch) {
           const rawSpeaker = spkMatch[1].trim();
           const dialogue = spkMatch[2].trim();
-
-          // Vermijd dat tijden (14:30) of contactlabels als spreker worden gezien
           const looksLikeTime = /^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(dialogue);
-          if (!looksLikeTime && !nonSpeakerPrefixes.test(rawSpeaker)) {
+
+          if (!looksLikeTime && isValidSpeakerCandidate(rawSpeaker)) {
             const speaker = formatRoleName(rawSpeaker);
-            lastSpeaker = speaker;
-            const segments = splitInlineStageDirections(dialogue);
-            for (const seg of segments) {
-              if (seg.type === "regie") {
-                currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
-              } else if (seg.tekst) {
-                currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
+            knownRolesInScript.add(speaker.toLowerCase());
+            currentSpeaker = speaker;
+
+            if (dialogue) {
+              const segments = splitInlineStageDirections(dialogue);
+              for (const seg of segments) {
+                if (seg.type === "regie") {
+                  currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
+                } else if (seg.tekst) {
+                  currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
+                }
               }
             }
             continue;
           }
         }
 
-        if (lastSpeaker && !/[.!?]$/.test(line)) {
+        // Losse naamregel zonder (of met) dubbele punt wanneer het om een bekende rol gaat of gevolgd wordt door een zin
+        const nameMatch = line.match(standaloneNamePattern);
+        if (nameMatch && !/[.!?]$/.test(line)) {
+          const candidateName = formatRoleName(nameMatch[1]);
+          const isKnownRole = knownRolesInScript.has(candidateName.toLowerCase());
+          const nextLine = lines[i + 1] || "";
+          const nextLooksLikeDialogue =
+            nextLine &&
+            !wholeAsterisk.test(nextLine) &&
+            !wholeParens.test(nextLine) &&
+            !dutchSceneHeadingPattern.test(nextLine) &&
+            !scenePattern.test(nextLine) &&
+            !speakerColonPattern.test(nextLine);
+
+          if ((isKnownRole || nextLooksLikeDialogue) && isValidSpeakerCandidate(candidateName)) {
+            knownRolesInScript.add(candidateName.toLowerCase());
+            currentSpeaker = candidateName;
+            continue;
+          }
+        }
+
+        // Vervolgregel bij actieve spreker (zolang het geen nieuwe regie-aanwijzing is)
+        if (currentSpeaker) {
           const segments = splitInlineStageDirections(line);
           for (const seg of segments) {
             if (seg.type === "regie") {
               currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
             } else if (seg.tekst) {
-              currentScene.blokken.push({ type: "dialoog", personage: lastSpeaker, tekst: seg.tekst });
+              currentScene.blokken.push({ type: "dialoog", personage: currentSpeaker, tekst: seg.tekst });
             }
           }
           continue;
         }
 
         currentScene.blokken.push({ type: "regie", tekst: line });
-        lastSpeaker = null;
       }
 
       if (currentScene.blokken.length > 0) {
