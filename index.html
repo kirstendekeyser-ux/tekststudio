@@ -29,6 +29,7 @@
     };
   </script>
   <style>
+    /* Subtiele custom scrollbar voor een rustige desktop-uitstraling */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -60,9 +61,12 @@
 <body class="bg-[#faf8f5] text-stone-800 dark:bg-[#161514] dark:text-stone-200 font-sans antialiased transition-colors duration-200 selection:bg-amber-200 selection:text-stone-900 dark:selection:bg-amber-800 dark:selection:text-stone-100">
 
   <div class="flex h-screen overflow-hidden">
+    <!-- Mobiele overlay voor zijbalk -->
     <div id="sidebarOverlay" class="fixed inset-0 bg-black/40 z-20 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
 
+    <!-- ZIJBALKEN (LINKS) -->
     <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-30 w-80 bg-[#f3efe9] dark:bg-[#1e1c1a] border-r border-stone-200 dark:border-stone-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out">
+      <!-- App Header -->
       <div class="p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-amber-600 dark:bg-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-sm">
@@ -78,7 +82,10 @@
         </button>
       </div>
 
+      <!-- Zijbalk Inhoud (Scrollbaar) -->
       <div class="flex-1 overflow-y-auto p-4 space-y-6">
+
+        <!-- 1. Scriptkeuze / Import -->
         <section>
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Script</h2>
@@ -95,6 +102,7 @@
           </div>
         </section>
 
+        <!-- 2. Mijn rol -->
         <section>
           <label for="roleSelect" class="block text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">Mijn rol</label>
           <select id="roleSelect" onchange="setRole(this.value)" class="w-full rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-shadow">
@@ -102,6 +110,7 @@
           </select>
         </section>
 
+        <!-- 3. Weergave-instellingen -->
         <section class="space-y-3">
           <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Studiemodus</h2>
           <div class="grid grid-cols-1 gap-1.5" id="studyModeGroup">
@@ -120,6 +129,7 @@
           </div>
 
           <div class="pt-2 space-y-2.5">
+            <!-- Schakelaar: Toon regieaanwijzingen -->
             <label class="flex items-center justify-between cursor-pointer select-none py-1">
               <span class="text-sm font-medium">Toon regieaanwijzingen</span>
               <div class="relative">
@@ -129,6 +139,7 @@
               </div>
             </label>
 
+            <!-- Schakelaar: Donker thema -->
             <label class="flex items-center justify-between cursor-pointer select-none py-1">
               <span class="text-sm font-medium">Donker thema</span>
               <div class="relative">
@@ -140,11 +151,15 @@
           </div>
         </section>
 
+        <!-- 4. Scène-overzicht -->
         <section>
           <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">Scènes</h2>
-          <div id="sceneList" class="space-y-1"></div>
+          <div id="sceneList" class="space-y-1">
+            <!-- Wordt dynamisch gevuld -->
+          </div>
         </section>
 
+        <!-- 5. Stemmen & TTS -->
         <section class="pt-2 border-t border-stone-200 dark:border-stone-800">
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Stemmen &amp; TTS</h2>
@@ -157,6 +172,7 @@
               Klaar voor voorlezen
             </div>
 
+            <!-- Afspelen / Pauzeren / Stap / Stop -->
             <div class="grid grid-cols-2 gap-1.5">
               <button id="ttsPlayPauseBtn" onclick="toggleTtsPlayback()" class="py-2 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shadow-2xs">
                 <svg id="ttsPlayIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -174,6 +190,7 @@
               <span>Spreek huidige / volgende cue</span>
             </button>
 
+            <!-- Toggles: Regie voorlezen & Eigen rol cue-oefening -->
             <div class="pt-1 space-y-1.5 border-t border-stone-200/70 dark:border-stone-800/70">
               <label class="flex items-center justify-between cursor-pointer select-none py-0.5">
                 <span class="text-xs font-medium">Regie voorlezen</span>
@@ -201,6 +218,7 @@
           </div>
         </section>
 
+        <!-- 6. Audio-bundel (Export / Import) -->
         <section class="pt-2 border-t border-stone-200 dark:border-stone-800">
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Audio-bundel</h2>
@@ -221,10 +239,13 @@
             </p>
           </div>
         </section>
+
       </div>
     </aside>
 
+    <!-- HOOFDSCHERM (RECHTS) -->
     <main class="flex-1 flex flex-col min-w-0 h-full relative">
+      <!-- Bovenbalk -->
       <header class="h-16 px-4 sm:px-8 border-b border-stone-200 dark:border-stone-800 bg-[#faf8f5]/90 dark:bg-[#161514]/90 backdrop-blur-sm flex items-center justify-between gap-4 shrink-0">
         <div class="flex items-center gap-3 min-w-0">
           <button class="lg:hidden p-2 -ml-2 rounded-lg text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800" onclick="toggleSidebar(true)" aria-label="Open menu">
@@ -247,6 +268,7 @@
         </div>
       </header>
 
+      <!-- Cue-oefening wachtbalk (zichtbaar wanneer het script wacht op de speler) -->
       <div id="cuePromptBanner" class="hidden px-4 sm:px-8 py-3 bg-amber-100/95 dark:bg-amber-950/85 border-b border-amber-300 dark:border-amber-800/80 text-amber-950 dark:text-amber-100 shrink-0">
         <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
@@ -259,10 +281,14 @@
         </div>
       </div>
 
+      <!-- Scriptweergave -->
       <div id="scriptContainer" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
-        <div id="scriptContent" class="max-w-3xl mx-auto space-y-3 pb-16"></div>
+        <div id="scriptContent" class="max-w-3xl mx-auto space-y-3 pb-16">
+          <!-- Regels / blokken worden hier gerenderd -->
+        </div>
       </div>
 
+      <!-- Compacte sneltoetsen-balk onderaan -->
       <footer class="px-4 sm:px-8 py-2.5 border-t border-stone-200 dark:border-stone-800 bg-[#f3efe9]/90 dark:bg-[#1e1c1a]/90 text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span><kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">↑</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">↓</kbd> Vorige/Volgende regel</span>
@@ -276,6 +302,7 @@
     </main>
   </div>
 
+  <!-- MODAL: SCRIPT IMPORTEREN -->
   <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
     <div class="bg-[#faf8f5] dark:bg-[#1e1c1a] border border-stone-200 dark:border-stone-800 rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-6 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
@@ -310,6 +337,7 @@
     </div>
   </div>
 
+  <!-- MODAL: NOTITIE BEWERKEN -->
   <div id="noteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
     <div class="bg-[#faf8f5] dark:bg-[#1e1c1a] border border-stone-200 dark:border-stone-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
@@ -332,6 +360,7 @@
     </div>
   </div>
 
+  <!-- MODAL: STEMMEN & TTS INSTELLINGEN -->
   <div id="ttsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
     <div class="bg-[#faf8f5] dark:bg-[#1e1c1a] border border-stone-200 dark:border-stone-800 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-6 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
@@ -347,6 +376,7 @@
       <div class="p-6 space-y-5 overflow-y-auto">
         <div id="ttsModalNotice" class="text-xs rounded-xl p-3 border border-stone-200 dark:border-stone-800 bg-white/80 dark:bg-stone-900/60 text-stone-600 dark:text-stone-300"></div>
 
+        <!-- Globale standaardwaarden & knoppen -->
         <div class="bg-white/70 dark:bg-stone-900/50 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Globale standaard</span>
@@ -382,9 +412,12 @@
           </div>
         </div>
 
+        <!-- Lijst met rollen + Regie -->
         <div>
           <h4 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2.5">Personages &amp; Regie</h4>
-          <div id="roleTtsList" class="space-y-2.5"></div>
+          <div id="roleTtsList" class="space-y-2.5">
+            <!-- Dynamisch gevuld -->
+          </div>
         </div>
       </div>
 
@@ -395,6 +428,9 @@
   </div>
 
   <script>
+    // =========================================================================
+    // 1. STANDAARDSCRIPT (ROMEO EN JULIA A2)
+    // =========================================================================
     const DEFAULT_SCRIPT = {
       titel: "Romeo en Julia (A2)",
       scenes: [
@@ -448,13 +484,16 @@
       ]
     };
 
+    // =========================================================================
+    // 2. APPLICATIE-STATE & VOORKEUREN
+    // =========================================================================
     const DEFAULT_ROLE_TTS = { voiceURI: "", rate: 1.0, pitch: 1.0 };
 
     const state = {
       script: DEFAULT_SCRIPT,
       selectedRole: "ALL",
       selectedSceneIndex: -1,
-      studyMode: "read",
+      studyMode: "read", // 'read' | 'cue' | 'first-letter'
       showDirections: true,
       darkTheme: false,
       activeLineId: null,
@@ -518,6 +557,9 @@
       if (skipToggle) skipToggle.checked = state.tts.skipMyRole;
     }
 
+    // =========================================================================
+    // 3. INGEBOUWDE JAVASCRIPT PARSER VOOR .PDF, .TXT EN .JSON
+    // =========================================================================
     if (typeof pdfjsLib !== "undefined") {
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -536,87 +578,86 @@
     }
 
     function reconstructHardWrappedLines(rawLines) {
-  const mergedHyphen = [];
-  let i = 0;
+      const mergedHyphen = [];
+      let i = 0;
 
-  while (i < rawLines.length) {
-    let cur = rawLines[i].trim();
-    if (!cur) {
-      i += 1;
-      continue;
-    }
+      while (i < rawLines.length) {
+        let cur = rawLines[i].trim();
+        if (!cur) {
+          i += 1;
+          continue;
+        }
 
-    if (/[A-Za-zÀ-ÿ]-$/.test(cur) && i + 1 < rawLines.length) {
-      const nxt = rawLines[i + 1].trim();
-      const nxtUnwrapped = nxt.replace(/^\*+|\*+$/g, "").trim();
-      if (/^[a-zà-ÿ]/.test(nxtUnwrapped)) {
-        cur = cur.slice(0, -1) + nxtUnwrapped;
-        i += 2;
+        if (/[A-Za-zÀ-ÿ]-$/.test(cur) && i + 1 < rawLines.length) {
+          const nxt = rawLines[i + 1].trim();
+          const nxtUnwrapped = nxt.replace(/^\*+|\*+$/g, "").trim();
+          if (/^[a-zà-ÿ]/.test(nxtUnwrapped)) {
+            cur = cur.slice(0, -1) + nxtUnwrapped;
+            i += 2;
+            mergedHyphen.push(cur);
+            continue;
+          }
+        }
+
         mergedHyphen.push(cur);
-        continue;
+        i += 1;
       }
+
+      const out = [];
+      const standaloneSpeakerRe = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{0,30}:?$/;
+      const headingRe = /^(act|scene|sc[eè]ne|akte|bedrijf|dramatis personae|personages|curtain)\b/i;
+      const trailingConnectorRe = /(?:,|;|\b(?:the|a|an|to|of|in|on|at|and|or|but|my|your|his|her|its|our|their|with|for|from|de|het|een|en|of|met|voor|van|in|op|aan|bij|naar)\s*)$/i;
+
+      for (const line of mergedHyphen) {
+        if (!out.length) {
+          out.push(line);
+          continue;
+        }
+
+        const prev = out[out.length - 1];
+        const prevIsSpeakerOnly = standaloneSpeakerRe.test(prev) && !/[.!?]$/.test(prev);
+        const prevIsHeading = headingRe.test(prev);
+        const curIsHeading = headingRe.test(line);
+        const curIsSpeakerOnly = standaloneSpeakerRe.test(line) && !/[.!?]$/.test(line);
+
+        const prevOpenParens = (prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length;
+        const prevOpenBrackets = (prev.match(/\[/g) || []).length > (prev.match(/\]/g) || []).length;
+        const prevOddAsterisks = ((prev.match(/\*/g) || []).length % 2) === 1;
+
+        const prevEndsSentence = /[.!?][*"')\]]*$/.test(prev);
+        const prevHasTrailingConnector = trailingConnectorRe.test(prev.replace(/\*+$/g, "").trim());
+
+        const lineWithoutLeadingStar = line.replace(/^\*+\s*/, "");
+        const curStartsLower = /^[a-zà-ÿ]/.test(lineWithoutLeadingStar);
+        const curContinuesParen = line.startsWith(")") || (prevOpenParens && !line.startsWith("("));
+        const curContinuesAsterisk = prevOddAsterisks && !line.startsWith("*");
+
+        const shouldMerge =
+          !prevIsSpeakerOnly &&
+          !prevIsHeading &&
+          !curIsHeading &&
+          !curIsSpeakerOnly &&
+          (
+            prevOpenParens ||
+            prevOpenBrackets ||
+            curContinuesParen ||
+            curContinuesAsterisk ||
+            prevHasTrailingConnector ||
+            (curStartsLower && !prevEndsSentence)
+          );
+
+        if (shouldMerge) {
+          out[out.length - 1] = `${prev} ${line}`
+            .replace(/\*([^*]+)\*\s+\*([^*]+)\*/g, "*$1 $2*")
+            .replace(/\s+/g, " ")
+            .trim();
+        } else {
+          out.push(line);
+        }
+      }
+
+      return out;
     }
-
-    mergedHyphen.push(cur);
-    i += 1;
-  }
-
-  const out = [];
-  const standaloneSpeakerRe = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{0,30}:?$/;
-  const headingRe = /^(act|scene|sc[eè]ne|akte|bedrijf|dramatis personae|personages|curtain)\b/i;
-  const trailingConnectorRe = /(?:,|;|\b(?:the|a|an|to|of|in|on|at|and|or|but|my|your|his|her|its|our|their|with|for|from|de|het|een|en|of|met|voor|van|in|op|aan|bij|naar)\s*)$/i;
-
-  for (const line of mergedHyphen) {
-    if (!out.length) {
-      out.push(line);
-      continue;
-    }
-
-    const prev = out[out.length - 1];
-    const prevIsSpeakerOnly = standaloneSpeakerRe.test(prev) && !/[.!?]$/.test(prev);
-    const prevIsHeading = headingRe.test(prev);
-    const curIsHeading = headingRe.test(line);
-    const curIsSpeakerOnly = standaloneSpeakerRe.test(line) && !/[.!?]$/.test(line);
-
-    const prevOpenParens = (prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length;
-    const prevOpenBrackets = (prev.match(/\[/g) || []).length > (prev.match(/\]/g) || []).length;
-    const prevOddAsterisks = ((prev.match(/\*/g) || []).length % 2) === 1;
-
-    const prevEndsSentence = /[.!?][*"')\]]*$/.test(prev);
-    const prevHasTrailingConnector = trailingConnectorRe.test(prev.replace(/\*+$/g, "").trim());
-
-    const lineWithoutLeadingStar = line.replace(/^\*+\s*/, "");
-    const curStartsLower = /^[a-zà-ÿ]/.test(lineWithoutLeadingStar);
-    const curContinuesParen = line.startsWith(")") || (prevOpenParens && !line.startsWith("("));
-    const curContinuesAsterisk = prevOddAsterisks && !line.startsWith("*");
-
-    const shouldMerge =
-      !prevIsSpeakerOnly &&
-      !prevIsHeading &&
-      !curIsHeading &&
-      !curIsSpeakerOnly &&
-      (
-        prevOpenParens ||
-        prevOpenBrackets ||
-        curContinuesParen ||
-        curContinuesAsterisk ||
-        prevHasTrailingConnector ||
-        (curStartsLower && !prevEndsSentence)
-      );
-
-    if (shouldMerge) {
-      out[out.length - 1] = `${prev} ${line}`
-        .replace(/\*([^*]+)\*\s+\*([^*]+)\*/g, "*$1 $2*")
-        .replace(/\s+/g, " ")
-        .trim();
-    } else {
-      out.push(line);
-    }
-  }
-
-  return out;
-}
-
 
     function isPdfItemItalic(item, styles) {
       const fontName = (item.fontName || "").toLowerCase();
@@ -709,17 +750,20 @@
       const segments = [];
       let lastIndex = 0;
       let match;
+      const punctOnlyRe = /^[.,;:!?…\-–—]+$/;
 
       while ((match = tokenPattern.exec(text)) !== null) {
         if (match.index > lastIndex) {
           const before = text.slice(lastIndex, match.index).trim();
-          if (before) segments.push({ type: "tekst", tekst: before });
+          if (before && !punctOnlyRe.test(before)) {
+            segments.push({ type: "tekst", tekst: before });
+          }
         }
         const rawToken = match[0].trim();
         const inhoud = rawToken.startsWith("*")
           ? rawToken.slice(1, -1).trim()
           : rawToken.slice(1, -1).trim();
-        if (inhoud) {
+        if (inhoud && !punctOnlyRe.test(inhoud)) {
           segments.push({ type: "regie", tekst: inhoud });
         }
         lastIndex = tokenPattern.lastIndex;
@@ -727,7 +771,9 @@
 
       if (lastIndex < text.length) {
         const tail = text.slice(lastIndex).trim();
-        if (tail) segments.push({ type: "tekst", tekst: tail });
+        if (tail && !punctOnlyRe.test(tail)) {
+          segments.push({ type: "tekst", tekst: tail });
+        }
       }
       return segments;
     }
@@ -815,6 +861,31 @@
       return null;
     }
 
+    function extractSpeakerOnlyLine(line) {
+      const m = line.match(
+        /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,30}?)(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*[:.]?\s*$/
+      );
+      if (!m) return null;
+      const rawSpeaker = (m[1] || "").trim();
+      const dirRaw = (m[2] || "").trim();
+      if (!isValidSpeakerCandidate(rawSpeaker)) return null;
+
+      // Require either a stage direction in parentheses/asterisks/brackets, or a trailing colon/period, or title-case/all-caps standalone name
+      const hasPunct = /[:.]\s*$/.test(line);
+      const hasDir = Boolean(dirRaw);
+      const isCapsOrTitle = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{1,28}$/.test(rawSpeaker);
+      if (!hasPunct && !hasDir && !isCapsOrTitle) return null;
+
+      const direction = dirRaw
+        ? dirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim()
+        : null;
+
+      return {
+        speaker: formatRoleName(rawSpeaker),
+        direction: direction || null,
+      };
+    }
+
     function parseTxtScript(rawText, customTitle) {
       const cleaned = cleanText(rawText);
       const rawLines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -835,9 +906,9 @@
       const roleCounts = new Map();
       for (let i = 0; i < lines.length; i++) {
         const l = lines[i];
-        const standalone = l.match(standaloneSpeakerPattern);
-        if (standalone && !/[.!?]$/.test(l) && isValidSpeakerCandidate(standalone[1])) {
-          const key = formatRoleName(standalone[1]).toLowerCase();
+        const speakerOnly = extractSpeakerOnlyLine(l);
+        if (speakerOnly) {
+          const key = speakerOnly.speaker.toLowerCase();
           roleCounts.set(key, (roleCounts.get(key) || 0) + 1);
         }
         const prefix = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,24}?)(?:\s*\([^()\n]+\))?\s*[:.]\s+\S+/);
@@ -882,7 +953,7 @@
         }
 
         if (inDramatisPersonae) {
-          if (sceneHeadingPattern.test(line) || extractSpeakerPrefixFromLine(line, knownRoles)) {
+          if (sceneHeadingPattern.test(line) || extractSpeakerPrefixFromLine(line, knownRoles) || extractSpeakerOnlyLine(line)) {
             inDramatisPersonae = false;
           } else {
             continue;
@@ -917,6 +988,16 @@
                 currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
               }
             }
+          }
+          continue;
+        }
+
+        const speakerOnlyLine = extractSpeakerOnlyLine(line);
+        if (speakerOnlyLine) {
+          knownRoles.add(speakerOnlyLine.speaker.toLowerCase());
+          currentSpeaker = speakerOnlyLine.speaker;
+          if (speakerOnlyLine.direction) {
+            currentScene.blokken.push({ type: "regie", tekst: speakerOnlyLine.direction });
           }
           continue;
         }
@@ -956,6 +1037,9 @@
       };
     }
 
+    // =========================================================================
+    // 4. HULPFUNCTIES VOOR TEKST-MASKERING (EERSTE LETTERS)
+    // =========================================================================
     function toFirstLetters(text) {
       return text.replace(/([A-Za-zÀ-ÿ])([A-Za-zÀ-ÿ']*)/g, (match, first, rest) => {
         return rest.length > 0 ? `${first}...` : first;
@@ -981,6 +1065,9 @@
       return personage.trim().toLowerCase() === state.selectedRole.trim().toLowerCase();
     }
 
+    // =========================================================================
+    // 5. RENDERING VAN UI
+    // =========================================================================
     function populateRoles() {
       const roles = new Set();
       state.script.scenes.forEach(scene => {
@@ -1153,6 +1240,7 @@
           return;
         }
 
+        // Dialoog-regel
         const mine = isMyRole(line.personage);
         const isRevealed = state.revealedLines.has(line.id);
         const isRec = state.recordingLineId === line.id;
@@ -1218,6 +1306,9 @@
         .replace(/"/g, "&quot;");
     }
 
+    // =========================================================================
+    // 6. INTERACTIES & NAVIGATIE
+    // =========================================================================
     function setActiveLine(id, scrollIntoView = false) {
       state.activeLineId = id;
       renderScript();
@@ -1356,6 +1447,9 @@
       resumeFromCue();
     });
 
+    // =========================================================================
+    // 7. IMPORT MODAL LOGICA
+    // =========================================================================
     function openImportModal() {
       document.getElementById("importError").classList.add("hidden");
       const pdfStatus = document.getElementById("importPdfStatus");
@@ -1449,6 +1543,9 @@
       }
     }
 
+    // =========================================================================
+    // 8. NOTITIE MODAL LOGICA
+    // =========================================================================
     function openNoteModal(lineId) {
       state.editingNoteLineId = lineId;
       const line = getVisibleLines().find(l => l.id === lineId);
@@ -1494,6 +1591,9 @@
       } catch (e) {}
     }
 
+    // =========================================================================
+    // 8A. INDEXEDDB AUDIO-OPSLAG PER REGEL
+    // =========================================================================
     const AUDIO_DB_NAME = "TekstStudioAudioDB";
     const AUDIO_DB_VERSION = 1;
     const AUDIO_STORE_NAME = "lineAudio";
@@ -2072,6 +2172,9 @@
       }
     }
 
+    // =========================================================================
+    // 8B. TEXT-TO-SPEECH & CUE-OEFENING (WEB SPEECH API)
+    // =========================================================================
     const REGIE_ROLE_KEY = "__REGIE__";
     let ttsQueue = [];
     let ttsQueueIndex = 0;
@@ -2498,6 +2601,9 @@
       updateTtsStatus("Geen volgende spreekregel gevonden.");
     }
 
+    // =========================================================================
+    // 8C. STEMMEN & TTS MODAL LOGICA
+    // =========================================================================
     function buildVoiceOptionsHtml(selectedUri) {
       let html = `<option value="">-- Standaardstem --</option>`;
       state.tts.voices.forEach(v => {
@@ -2663,6 +2769,9 @@
       window.speechSynthesis.speak(utter);
     }
 
+    // =========================================================================
+    // 9. INITIALISATIE
+    // =========================================================================
     window.onload = () => {
       loadPreferences();
       populateRoles();
