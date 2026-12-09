@@ -881,13 +881,6 @@
           }
         }
 
-        // Losse regie-aanwijzingen herkennen (ook als er eerder een actieve spreker was)
-        if (/^(iedereen|allen|allemaal|iemand|niemand)\b.*\b(af|op|binnen|buiten|weg|naar|terug|staan|zitten|lopen|gaan|komen|kijken|wijzen|knikken|behalve)\b/i.test(line)) {
-          currentScene.blokken.push({ type: "regie", tekst: line });
-          currentSpeaker = null;
-          continue;
-        }
-
         // Vervolgregel bij actieve spreker (zolang het geen nieuwe regie-aanwijzing is)
         if (currentSpeaker) {
           const segments = splitInlineStageDirections(line);
