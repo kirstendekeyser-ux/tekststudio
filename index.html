@@ -1040,11 +1040,11 @@
     }
 
     function extractSpeakerPrefixFromLine(line, knownRolesLower, structureInfo = null) {
-      const honorificName = "(?:(?:mevr\.?|mevrouw)(?:\s+v\.?|\s+van)?|meneer|mijnheer|dhr\.?)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20})?";
-      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}|\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}){0,2}";
+      const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}){0,2}";
 
       const withPunctMatch = line.match(
-        new RegExp(`^(${honorificName}|${generalName})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])\s+(.+)$`)
+        new RegExp(`^(${honorificName}|${generalName})(?:\\s*(\\*[^*\\n]+\\*|\\([^()\\n]+\\)|\\[[^\\[\\]\\n]+\\]))?\\s*([:.])\\s+(.+)$`)
       );
 
       if (withPunctMatch) {
@@ -1054,8 +1054,8 @@
         const rest = (withPunctMatch[4] || "").trim();
 
         if (!rest) return null;
-        if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
-        if (/^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(rest)) return null;
+        if (/^(?:mevr\\.?|mevrouw|meneer|mijnheer|dhr\\.?)$/i.test(rawSpeaker)) return null;
+        if (/^\\d{1,2}$/.test(rawSpeaker) && /^\\d{2}/.test(rest)) return null;
 
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
         const formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
@@ -1066,7 +1066,7 @@
         }
 
         const inlineDir = inlineDirRaw
-          ? inlineDirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim()
+          ? inlineDirRaw.replace(/^(\\*|\\(|\\[)|(\\*|\\)|\\])$/g, "").trim()
           : "";
 
         return {
@@ -1078,16 +1078,15 @@
         };
       }
 
-      // Werkteater / witruimte-gescheiden sprekers: bijv. "directrice  Bent u..." of "mevr. Van Draden  Ik moet..."
       const withSpaceMatch = line.match(
-        new RegExp(`^(${honorificName}|${generalName})\s+([A-ZÀ-ÿ"“'\(…].+)$`)
+        new RegExp(`^(${honorificName}|${generalName})\\s+([A-ZÀ-ÿ"“'\\(…].+)$`)
       );
 
       if (withSpaceMatch) {
         const rawSpeaker = withSpaceMatch[1].trim();
         const rest = (withSpaceMatch[2] || "").trim();
         if (!rest) return null;
-        if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
+        if (/^(?:mevr\\.?|mevrouw|meneer|mijnheer|dhr\\.?)$/i.test(rawSpeaker)) return null;
 
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
         if (!canon) return null;
@@ -1156,14 +1155,14 @@
       }
 
       const dutchNumWords = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)";
-      const partMatch = line.match(new RegExp(`^(${dutchNumWords})\s*:\s*(.+)$`, "i"));
+      const partMatch = line.match(new RegExp(`^(${dutchNumWords})\\s*:\\s*(.+)$`, "i"));
       if (partMatch) {
         const num = partMatch[1].toUpperCase();
         const rest = partMatch[2].trim();
         return { title: `DEEL ${num}: ${rest.toUpperCase()}`, isPart: true };
       }
 
-      const sceneWordMatch = line.match(new RegExp(`^(${dutchNumWords})\s+(${dutchNumWords}|slot|einde)(?:\s*:\s*(.*))?$`, "i"));
+      const sceneWordMatch = line.match(new RegExp(`^(${dutchNumWords})\\s+(${dutchNumWords}|slot|einde)(?:\\s*:\\s*(.*))?$`, "i"));
       if (sceneWordMatch) {
         const p1 = sceneWordMatch[1].toUpperCase();
         const p2 = sceneWordMatch[2].toUpperCase();
@@ -1196,9 +1195,9 @@
       structureInfo.aliasMap = personaeInfo.aliasMap;
       structureInfo.displayMap = personaeInfo.displayMap;
 
-      const honorificName = "(?:(?:mevr\.?|mevrouw)(?:\s+v\.?|\s+van)?|meneer|mijnheer|dhr\.?)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20})?";
-      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}|\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}){0,2}";
-      const spaceRoleRe = new RegExp(`^(${honorificName}|${generalName})\s+([A-ZÀ-ÿ"“'\(…].+)$`);
+      const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}){0,2}";
+      const spaceRoleRe = new RegExp(`^(${honorificName}|${generalName})\\s+([A-ZÀ-ÿ"“'\\(…].+)$`);
 
       const aliasCounts = new Map();
       for (const l of lines) {
