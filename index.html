@@ -793,24 +793,31 @@
 
       const lower = trimmed.toLowerCase();
 
+      // Lidwoorden, begroetingen, toneelaanwijzingen en veelvoorkomende niet-personages
+      if (/^(de|het|een|den|der|des|the|a|an)\b/i.test(trimmed)) return false;
+      if (/\b(af|op|stilte|antwoord|dag|hallo|hoi|doei|bedankt|sorry|pardon|kuch|zucht|lacht|huilt|kijkt|gaat|komt|loopt|staat|zit|valt|opent|sluit|neemt|geeft|wijst|roept|fluistert|mompelend|lachend|huilend|dronken|woedend|verbaasd|stil)\b/i.test(lower)) {
+        return false;
+      }
+
       const blockedExact = new Set([
         "act", "act i", "act ii", "act iii", "act iv", "act v",
-        "scene", "scène", "akte", "bedrijf", "curtain", "einde",
+        "scene", "scène", "akte", "bedrijf", "curtain", "einde", "slot",
         "dramatis personae", "personages", "all", "iedereen", "tous",
         "again", "and", "and longing", "but", "so", "then", "well", "yes", "no", "oh",
         "tel", "telefoon", "fax", "e-mail", "email", "www", "http", "https",
         "adres", "datum", "pagina", "isbn", "btw", "iban", "opmerking", "let op",
-        "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien",
-        "ik", "jij", "je", "hij", "zij", "ze", "wij", "we", "jullie",
+        "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf",
+        "ik", "jij", "je", "hij", "zij", "ze", "wij", "we", "jullie", "u",
         "dit", "dat", "deze", "die", "hier", "daar", "toen", "dus", "maar", "want", "omdat",
-        "en", "of", "als", "zo", "nu", "dan", "nog", "al", "ook", "wel", "niet"
+        "en", "of", "als", "zo", "nu", "dan", "nog", "al", "ook", "wel", "niet",
+        "dag", "hallo", "stilte", "geen antwoord", "de hond", "de tafelschikking"
       ]);
 
       if (blockedExact.has(lower)) return false;
-      if (/^act\s+[ivxlcdm0-9]+$/i.test(trimmed)) return false;
+      if (/^(act|deel|bedrijf|akte|sc[eè]ne)\s+[ivxlcdm0-9a-zà-ÿ]+$/i.test(trimmed)) return false;
       if (/^(again|and|but|so|then|well|thus|yet|still|moreover|however)\b/i.test(trimmed)) return false;
-      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|toen|maar|want|omdat|als|en|of)\b/i.test(trimmed)) return false;
-      if (/\b(longing|zeggen|zegt|zei|vraagt|vroeg|antwoordt|antwoordde|zal|zullen|zou|zouden|kan|kunnen|kon|konden|moet|moeten|moest|wil|willen|wou|heeft|hebben|had|hadden|is|zijn|was|waren)\b/i.test(trimmed)) {
+      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|toen|maar|want|omdat|als|en|of|u)\b/i.test(trimmed)) return false;
+      if (/\b(longing|zeggen|zegt|zei|vraagt|vroeg|antwoordt|antwoordde|zal|zullen|zou|zouden|kan|kunnen|kon|konden|moet|moeten|moest|wil|willen|wou|heeft|hebben|had|hadden|is|zijn|was|waren|wordt|worden|werd|werden)\b/i.test(lower)) {
         return false;
       }
 
@@ -870,7 +877,6 @@
       const dirRaw = (m[2] || "").trim();
       if (!isValidSpeakerCandidate(rawSpeaker)) return null;
 
-      // Require either a stage direction in parentheses/asterisks/brackets, or a trailing colon/period, or title-case/all-caps standalone name
       const hasPunct = /[:.]\s*$/.test(line);
       const hasDir = Boolean(dirRaw);
       const isCapsOrTitle = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{1,28}$/.test(rawSpeaker);
@@ -886,6 +892,36 @@
       };
     }
 
+    function matchSceneHeading(line) {
+      // Klassiek: ACT 1, SCENE 1, AKTE I, BEDRIJF 2
+      const classicMatch = line.match(/^(act\s+[ivxlcdm0-9]+|sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i);
+      if (classicMatch) {
+        const label = classicMatch[1].toUpperCase();
+        const rest = (classicMatch[2] || "").trim();
+        return { title: rest ? `${label}: ${rest}` : label, isPart: false };
+      }
+
+      // Nederlands getalwoorden: EEN EEN, EEN TWEE, TWEE EEN, DRIE: SLOT
+      const dutchNumWords = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)";
+      const partMatch = line.match(new RegExp(`^(${dutchNumWords})\s*:\s*(.+)$`, "i"));
+      if (partMatch) {
+        const num = partMatch[1].toUpperCase();
+        const rest = partMatch[2].trim();
+        return { title: `DEEL ${num}: ${rest.toUpperCase()}`, isPart: true };
+      }
+
+      const sceneWordMatch = line.match(new RegExp(`^(${dutchNumWords})\s+(${dutchNumWords}|slot|einde)(?:\s*:\s*(.*))?$`, "i"));
+      if (sceneWordMatch) {
+        const p1 = sceneWordMatch[1].toUpperCase();
+        const p2 = sceneWordMatch[2].toUpperCase();
+        const rest = (sceneWordMatch[3] || "").trim();
+        const base = `${p1} ${p2}`;
+        return { title: rest ? `${base}: ${rest.toUpperCase()}` : base, isPart: p2 === "SLOT" || p2 === "EINDE" };
+      }
+
+      return null;
+    }
+
     function parseTxtScript(rawText, customTitle) {
       const cleaned = cleanText(rawText);
       const rawLines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -896,9 +932,8 @@
       let currentSpeaker = null;
       let inDramatisPersonae = false;
 
-      const sceneHeadingPattern = /^(act\s+[ivxlcdm0-9]+|sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i;
       const personaeHeadingPattern = /^(dramatis\s+personae|personages)\b/i;
-      const standaloneSpeakerPattern = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{1,28}?):?$/;
+      const standaloneSpeakerPattern = /^([A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{1,28}?):$/;
       const wholeAsterisk = /^\*[^*\n]+\*$/;
       const wholeParens = /^\([^()\n]+\)$/;
       const wholeBrackets = /^\[[^\[\]\n]+\]$/;
@@ -927,20 +962,36 @@
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
 
+        // Paginanummers op losse regels negeren
+        if (/^\d{1,3}$/.test(line)) {
+          continue;
+        }
+
         if (/^(curtain|einde)$/i.test(line)) {
           currentScene.blokken.push({ type: "overgang", tekst: line.toUpperCase() });
           currentSpeaker = null;
           continue;
         }
 
-        const sceneMatch = line.match(sceneHeadingPattern);
-        if (sceneMatch) {
+        const sceneInfo = matchSceneHeading(line);
+        if (sceneInfo) {
           if (currentScene.blokken.length > 0 || currentScene.titel !== "Intro / Voorwerk") {
             scenes.push(currentScene);
           }
-          const label = sceneMatch[1].toUpperCase();
-          const rest = (sceneMatch[2] || "").trim();
-          currentScene = { titel: rest ? `${label}: ${rest}` : label, blokken: [] };
+          let fullTitle = sceneInfo.title;
+          // Controleer of de volgende regel een korte scènetitel/ondertitel is (bijv. "de oase", "de stinkhond", "de tafelschikking")
+          if (i + 1 < lines.length) {
+            const nextLine = lines[i + 1].trim();
+            const isNextScene = Boolean(matchSceneHeading(nextLine));
+            const isNextSpeaker = Boolean(extractSpeakerOnlyLine(nextLine) || extractSpeakerPrefixFromLine(nextLine, knownRoles));
+            const endsWithSentencePunct = /[.!?]$/.test(nextLine);
+            const wordCount = nextLine.split(/\s+/).length;
+            if (!isNextScene && !isNextSpeaker && !endsWithSentencePunct && wordCount >= 1 && wordCount <= 7 && nextLine.length <= 55) {
+              fullTitle = `${fullTitle}: ${nextLine.toUpperCase()}`;
+              i += 1;
+            }
+          }
+          currentScene = { titel: fullTitle, blokken: [] };
           currentSpeaker = null;
           inDramatisPersonae = false;
           continue;
@@ -953,7 +1004,7 @@
         }
 
         if (inDramatisPersonae) {
-          if (sceneHeadingPattern.test(line) || extractSpeakerPrefixFromLine(line, knownRoles) || extractSpeakerOnlyLine(line)) {
+          if (matchSceneHeading(line) || extractSpeakerPrefixFromLine(line, knownRoles) || extractSpeakerOnlyLine(line)) {
             inDramatisPersonae = false;
           } else {
             continue;
