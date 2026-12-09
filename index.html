@@ -536,65 +536,87 @@
     }
 
     function reconstructHardWrappedLines(rawLines) {
-      const mergedHyphen = [];
-      let i = 0;
+  const mergedHyphen = [];
+  let i = 0;
 
-      while (i < rawLines.length) {
-        let cur = rawLines[i].trim();
-        if (!cur) {
-          i += 1;
-          continue;
-        }
-
-        if (/[A-Za-zÀ-ÿ]-$/.test(cur) && i + 1 < rawLines.length) {
-          const nxt = rawLines[i + 1].trim();
-          if (/^[a-zà-ÿ]/.test(nxt)) {
-            cur = cur.slice(0, -1) + nxt;
-            i += 2;
-            mergedHyphen.push(cur);
-            continue;
-          }
-        }
-
-        mergedHyphen.push(cur);
-        i += 1;
-      }
-
-      const out = [];
-      const standaloneSpeakerRe = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{0,30}:?$/;
-      const headingRe = /^(act|scene|sc[eè]ne|akte|bedrijf|dramatis personae|personages|curtain)\b/i;
-
-      for (const line of mergedHyphen) {
-        if (!out.length) {
-          out.push(line);
-          continue;
-        }
-
-        const prev = out[out.length - 1];
-        const prevIsSpeakerOnly = standaloneSpeakerRe.test(prev) && !/[.!?]$/.test(prev);
-        const prevIsHeading = headingRe.test(prev);
-        const curIsHeading = headingRe.test(line);
-        const curIsSpeakerOnly = standaloneSpeakerRe.test(line) && !/[.!?]$/.test(line);
-        const prevOpenParens = (prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length;
-        const prevEndsSentence = /[.!?]["')\]]*$/.test(prev);
-        const curStartsLower = /^[a-zà-ÿ]/.test(line);
-
-        const shouldMerge =
-          !prevIsSpeakerOnly &&
-          !prevIsHeading &&
-          !curIsHeading &&
-          !curIsSpeakerOnly &&
-          (prevOpenParens || (curStartsLower && !prevEndsSentence));
-
-        if (shouldMerge) {
-          out[out.length - 1] = `${prev} ${line}`.replace(/\s+/g, " ").trim();
-        } else {
-          out.push(line);
-        }
-      }
-
-      return out;
+  while (i < rawLines.length) {
+    let cur = rawLines[i].trim();
+    if (!cur) {
+      i += 1;
+      continue;
     }
+
+    if (/[A-Za-zÀ-ÿ]-$/.test(cur) && i + 1 < rawLines.length) {
+      const nxt = rawLines[i + 1].trim();
+      const nxtUnwrapped = nxt.replace(/^\*+|\*+$/g, "").trim();
+      if (/^[a-zà-ÿ]/.test(nxtUnwrapped)) {
+        cur = cur.slice(0, -1) + nxtUnwrapped;
+        i += 2;
+        mergedHyphen.push(cur);
+        continue;
+      }
+    }
+
+    mergedHyphen.push(cur);
+    i += 1;
+  }
+
+  const out = [];
+  const standaloneSpeakerRe = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9\s'\-]{0,30}:?$/;
+  const headingRe = /^(act|scene|sc[eè]ne|akte|bedrijf|dramatis personae|personages|curtain)\b/i;
+  const trailingConnectorRe = /(?:,|;|\b(?:the|a|an|to|of|in|on|at|and|or|but|my|your|his|her|its|our|their|with|for|from|de|het|een|en|of|met|voor|van|in|op|aan|bij|naar)\s*)$/i;
+
+  for (const line of mergedHyphen) {
+    if (!out.length) {
+      out.push(line);
+      continue;
+    }
+
+    const prev = out[out.length - 1];
+    const prevIsSpeakerOnly = standaloneSpeakerRe.test(prev) && !/[.!?]$/.test(prev);
+    const prevIsHeading = headingRe.test(prev);
+    const curIsHeading = headingRe.test(line);
+    const curIsSpeakerOnly = standaloneSpeakerRe.test(line) && !/[.!?]$/.test(line);
+
+    const prevOpenParens = (prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length;
+    const prevOpenBrackets = (prev.match(/\[/g) || []).length > (prev.match(/\]/g) || []).length;
+    const prevOddAsterisks = ((prev.match(/\*/g) || []).length % 2) === 1;
+
+    const prevEndsSentence = /[.!?][*"')\]]*$/.test(prev);
+    const prevHasTrailingConnector = trailingConnectorRe.test(prev.replace(/\*+$/g, "").trim());
+
+    const lineWithoutLeadingStar = line.replace(/^\*+\s*/, "");
+    const curStartsLower = /^[a-zà-ÿ]/.test(lineWithoutLeadingStar);
+    const curContinuesParen = line.startsWith(")") || (prevOpenParens && !line.startsWith("("));
+    const curContinuesAsterisk = prevOddAsterisks && !line.startsWith("*");
+
+    const shouldMerge =
+      !prevIsSpeakerOnly &&
+      !prevIsHeading &&
+      !curIsHeading &&
+      !curIsSpeakerOnly &&
+      (
+        prevOpenParens ||
+        prevOpenBrackets ||
+        curContinuesParen ||
+        curContinuesAsterisk ||
+        prevHasTrailingConnector ||
+        (curStartsLower && !prevEndsSentence)
+      );
+
+    if (shouldMerge) {
+      out[out.length - 1] = `${prev} ${line}`
+        .replace(/\*([^*]+)\*\s+\*([^*]+)\*/g, "*$1 $2*")
+        .replace(/\s+/g, " ")
+        .trim();
+    } else {
+      out.push(line);
+    }
+  }
+
+  return out;
+}
+
 
     function isPdfItemItalic(item, styles) {
       const fontName = (item.fontName || "").toLowerCase();
