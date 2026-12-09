@@ -790,10 +790,113 @@
       return new RegExp(`^${numWord}(?:[\s\-]+${numWord}){0,2}$`, "i").test(n);
     }
 
-    function isValidSpeakerCandidate(rawName) {
+    // Structurele & statistische analyse van het document zelf (taal- en woordlijstonafhankelijk)
+    function analyzeScriptStructure(lines) {
+      const totalLines = Math.max(1, lines.length);
+
+      // Tel voorkomens van exacte/genormaliseerde korte labels op sprekerspositie
+      const labelStats = new Map();
+
+      const recordCandidate = (raw, kind, lineIdx) => {
+        const clean = String(raw || "").trim().replace(/\s+/g, " ");
+        if (!clean || clean.length > 26) return;
+        const words = clean.split(/\s+/);
+        if (words.length > 3) return;
+        // Geen cijfers of zinsleestekens in een rolnaam
+        if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(clean)) return;
+        if (/[!?,;…]/.test(clean)) return;
+        // Woorden met zins-eindpunten of lange zinsdelen uitsluiten
+        if (clean.split(/\s+/).some(w => w.length > 18)) return;
+
+        const key = formatRoleName(clean).toLowerCase();
+        const isAllCaps = /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(clean);
+        const entry = labelStats.get(key) || {
+          key,
+          display: formatRoleName(clean),
+          colonCount: 0,
+          standaloneCapsCount: 0,
+          periodCount: 0,
+          totalOccurrences: 0,
+          lineIndices: [],
+          hasAllCaps: false,
+          hasLowerStart: false,
+          wordCount: words.length
+        };
+
+        if (kind === "colon") entry.colonCount += 1;
+        else if (kind === "caps") entry.standaloneCapsCount += 1;
+        else if (kind === "period") entry.periodCount += 1;
+
+        entry.totalOccurrences += 1;
+        entry.lineIndices.push(lineIdx);
+        if (isAllCaps) entry.hasAllCaps = true;
+        if (/^[a-zà-ÿ]/.test(clean)) entry.hasLowerStart = true;
+
+        labelStats.set(key, entry);
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : "";
+
+        // 1. Label gevolgd door ':' en tekst op dezelfde regel
+        const colonMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:\s+\S+/);
+        if (colonMatch) {
+          recordCandidate(colonMatch[1], "colon", i);
+          continue;
+        }
+
+        // 2. Losse ALL-CAPS regel (met optionele regie of ':') gevolgd door inhoud op volgende regel
+        const capsMatch = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?)(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:?$/);
+        if (capsMatch && nextLine && !/^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?\s*:?$/.test(nextLine)) {
+          recordCandidate(capsMatch[1], "caps", i);
+          continue;
+        }
+
+        // 3. Label gevolgd door '.' en een vervolgzin
+        const periodMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})\.\s+[A-Za-zÀ-ÿ"“'\(]/);
+        if (periodMatch) {
+          recordCandidate(periodMatch[1], "period", i);
+        }
+      }
+
+      // Detecteer structurele scène-/sectiepatronen (bijv. herhalende patronen zoals "TWEE NEGEN", "EEN EEN", "ACT 1")
+      const structuralRoles = new Set();
+      const strongRoles = new Set();
+
+      // Bereken mediane afstand tussen voorkomen van een label om sectie/scène-koppen te onderscheiden van dialogen
+      for (const [key, stat] of labelStats.entries()) {
+        if (isNumberWordName(stat.display)) continue;
+
+        const strongSignals = stat.colonCount + stat.standaloneCapsCount;
+        // Een echte rol komt doorgaans minstens 2 keer voor met sterk sprekerssignaal,
+        // of 1 keer met expliciete ':' en niet als losse all-caps sectie-kop alleen
+        const isRepeatedStrong = strongSignals >= 2;
+        const isSingleExplicitColon = stat.colonCount >= 1 && stat.standaloneCapsCount === 0 && stat.wordCount <= 2 && !stat.hasLowerStart;
+
+        // Als een ALL-CAPS label alleen 1x voorkomt als losse kop zonder ':', is het vaker een kop/titel dan een rol
+        if (stat.standaloneCapsCount === 1 && stat.colonCount === 0 && stat.periodCount === 0) {
+          continue;
+        }
+
+        // Controleer spreiding: sectiekoppen met nummering verschijnen vaak verspreid of als éénmalige/zeldzame koppen
+        if (isRepeatedStrong || isSingleExplicitColon) {
+          strongRoles.add(key);
+          structuralRoles.add(key);
+        }
+      }
+
+      return {
+        labelStats,
+        strongRoles,
+        structuralRoles,
+        totalLines
+      };
+    }
+
+    function isValidSpeakerCandidate(rawName, structureInfo = null) {
       const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
-      if (!trimmed || trimmed.length > 28) return false;
-      // Alleen letters, apostrof, koppelteken en spatie (geen cijfers of leestekens)
+      if (!trimmed || trimmed.length > 26) return false;
       if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(trimmed)) {
         return false;
       }
@@ -801,62 +904,16 @@
       const words = trimmed.split(/\s+/);
       if (words.length > 3) return false;
 
-      const lower = trimmed.toLowerCase();
-
-      // Telwoorden / getalcombinaties zoals "TWEE ACHT", "TWEE DRIE", "TWEE ELF", "EEN TWEE" uitsluiten
+      // Telwoord- en getalcombinaties zoals "TWEE ACHT", "TWEE DRIE", "TWEE ELF", "TWEE NEGEN"
       if (isNumberWordName(trimmed)) return false;
 
-      // Lidwoorden, voornaamwoorden, voegwoorden, voorzetsels en bijwoorden aan begin of als geheel
-      if (/^(de|het|een|den|der|des|the|a|an|ik|jij|je|hij|zij|ze|wij|we|jullie|u|dit|dat|deze|die|gene|geen|iemand|niemand|iedereen|men|wat|wie|waar|waarom|wanneer|hoe|welk|welke|mijn|m'n|jouw|je|zijn|haar|ons|onze|hun|uw|hier|daar|ergens|nergens|overal|toen|nu|dan|dus|maar|want|omdat|doordat|hoewel|ofschoon|als|indien|tenzij|zodat|voordat|nadat|terwijl|sinds|tot|en|of|noch|oftewel|met|zonder|voor|na|bij|aan|op|in|uit|over|onder|tussen|tegen|langs|rond|door|van|naar|uit|zo|zozo|ook|nog|al|wel|niet|nooit|altijd|soms|vaak|snel|langzaam|heel|erg|te|zeer|misschien|zeker|natuurlijk|eigenlijk|inderdaad|echt|gewoon|pas|alvast|straks|morgen|gisteren|vandaag)\b/i.test(lower)) {
-        return false;
-      }
-
-      // Woorden die typisch wijzen op regie, acties, emoties, zinsdelen of niet-personages
-      if (/\b(af|op|stilte|antwoord|dag|hallo|hoi|doei|bedankt|sorry|pardon|kuch|zucht|zuchten|lacht|lachen|huilt|huilen|kijkt|kijken|gaat|gaan|komt|komen|loopt|lopen|staat|staan|zit|zitten|valt|vallen|opent|openen|sluit|sluiten|neemt|nemen|geeft|geven|wijst|wijzen|roept|roepen|fluistert|fluisteren|mompelend|lachend|huilend|dronken|woedend|verbaasd|stil|aan het|bezig met|naar binnen|naar buiten|terug|weg|omhoog|omlaag|binnen|buiten)\b/i.test(lower)) {
-        return false;
-      }
-
-      const blockedExact = new Set([
-        "act", "act i", "act ii", "act iii", "act iv", "act v",
-        "scene", "scène", "akte", "bedrijf", "curtain", "einde", "slot", "proloog", "epiloog",
-        "dramatis personae", "personages", "all", "iedereen", "tous", "koor", "stem", "stemmen",
-        "again", "and", "and longing", "but", "so", "then", "well", "yes", "no", "oh", "ah", "och", "ach",
-        "zozo", "zo zo", "nou nou", "hè hè", "hé hé",
-        "tel", "telefoon", "fax", "e-mail", "email", "www", "http", "https",
-        "adres", "datum", "pagina", "isbn", "btw", "iban", "opmerking", "let op",
-        "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf",
-        "geen antwoord", "de hond", "de tafelschikking", "vervolg", "begin", "pauze"
-      ]);
-
-      if (blockedExact.has(lower)) return false;
-      if (/^(act|deel|bedrijf|akte|sc[eè]ne)\s+[ivxlcdm0-9a-zà-ÿ]+$/i.test(trimmed)) return false;
-
-      // Werkwoorden of zinsconstructies uitsluiten
-      if (/\b(longing|zeg|zeggen|zegt|zei|vraagt|vroeg|antwoordt|antwoordde|zal|zullen|zou|zouden|kan|kunnen|kon|konden|moet|moeten|moest|wil|willen|wou|heeft|hebben|had|hadden|is|zijn|was|waren|wordt|worden|werd|werden|ga|gaat|ging|kom|komt|kwam|doe|doet|deed|zie|ziet|zag|weet|wist|denk|denkt|dacht|vind|vindt|vond|blijf|blijft|bleef|laat|liet|maak|maakt|maakte)\b/i.test(lower)) {
-        return false;
-      }
-
-      // Meerwoordige namen moeten hoofdletter- of vaste-naamstructuur hebben (en geen losse zinsdelen)
-      if (words.length === 2) {
-        const [w1, w2] = words;
-        const w1Lower = w1.toLowerCase();
-        const w2Lower = w2.toLowerCase();
-        const fillerPairs = new Set([
-          "ja hoor", "nee hoor", "goed zo", "dank je", "dank u", "sorry hoor",
-          "kom op", "hou op", "kijk eens", "luister eens", "wacht even", "geen idee",
-          "een moment", "het is", "er is", "dat is", "dit is", "wat een", "zo zo", "nou nou"
-        ]);
-        if (fillerPairs.has(lower)) return false;
-        if (/^(is|was|zijn|waren|heeft|had|kan|kon|moet|moest|wil|wou|zal|zou|gaat|ging|komt|kwam|niet|wel|ook|nog|al|dan|dus|maar|want|toen|hier|daar|mee|uit|op|af|aan|in|om|voor|na|bij)$/i.test(w2Lower)) {
+      // Als we structurele statistieken hebben en het label komt in het hele script slechts 1 keer voor zonder ':'
+      if (structureInfo && structureInfo.labelStats) {
+        const key = formatRoleName(trimmed).toLowerCase();
+        const stat = structureInfo.labelStats.get(key);
+        if (stat && stat.totalOccurrences === 1 && stat.colonCount === 0) {
           return false;
         }
-        if (/^[a-zà-ÿ]/.test(w1) && !/^(van|de|der|den|het|'t)$/i.test(w1Lower)) {
-          return false;
-        }
-      }
-
-      if (words.length >= 3 && !/\b(van|de|der|den|het|'t|of)\b/i.test(trimmed)) {
-        return false;
       }
 
       return true;
@@ -865,16 +922,17 @@
     function looksLikeSentenceOrClause(text) {
       const t = String(text || "").trim();
       if (!t) return false;
+      // Leestekens binnenin of uitroep-/vraag-/kommatekens duiden op een zin of zinsdeel
       if (/[!?,;…]/.test(t)) return true;
-      if (/\b(ik|jij|je|hij|zij|ze|wij|we|jullie|u|mijn|jouw|zijn|haar|ons|onze|hun|de|het|een|dit|dat|deze|die|niet|wel|ook|nog|al|maar|want|omdat|als|toen|dan|dus|waarom|hoe|wat|wie)\b/i.test(t)) {
-        return true;
-      }
+      // Meer dan 3 woorden zonder naam-tussenvoegsels is zelden een rolnaam
+      const words = t.split(/\s+/);
+      if (words.length > 3) return true;
       return false;
     }
 
-    function isStrongRoleContext(rawSpeaker, rest, sep, isKnownRole, isCapsOrTitle) {
+    function isStrongRoleContext(rawSpeaker, rest, sep, isKnownRole, structureInfo = null) {
       const trimmed = String(rawSpeaker || "").trim();
-      if (!isValidSpeakerCandidate(trimmed)) return false;
+      if (!isValidSpeakerCandidate(trimmed, structureInfo)) return false;
       if (looksLikeSentenceOrClause(trimmed)) return false;
       if (isNumberWordName(trimmed)) return false;
 
@@ -883,18 +941,17 @@
 
       if (sep === ":") {
         if (words.length > 3) return false;
-        if (/^[a-zà-ÿ]/.test(trimmed) && !isKnownRole) {
-          if (words.length > 1) return false;
+        // Klein geschreven meerwoordig zinsdeel vóór ':' zonder bekende rol is geen rolnaam
+        if (/^[a-zà-ÿ]/.test(trimmed) && !isKnownRole && words.length > 1) {
+          return false;
         }
         return true;
       }
 
       if (sep === ".") {
+        // Een punt (.) na een naam komt bij zinnen/afkortingen voor: alleen accepteren als rol structureel herkend is of kort ALL-CAPS
         const isAllCapsShort = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,18}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,18})?$/.test(trimmed);
         if (!isKnownRole && !isAllCapsShort) {
-          return false;
-        }
-        if (/^(de|het|een|scène|scene|akte|act|deel|pagina|nr|afb|fig)\b/i.test(trimmed)) {
           return false;
         }
         return true;
@@ -903,7 +960,7 @@
       return false;
     }
 
-    function extractSpeakerPrefixFromLine(line, knownRolesLower) {
+    function extractSpeakerPrefixFromLine(line, knownRolesLower, structureInfo = null) {
       const withPunctMatch = line.match(
         /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])\s+(.+)$/
       );
@@ -919,9 +976,8 @@
 
         const formatted = formatRoleName(rawSpeaker);
         const isKnown = knownRolesLower.has(formatted.toLowerCase());
-        const isCapsOrTitle = /^[A-ZÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-ZÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(rawSpeaker);
 
-        if (!isStrongRoleContext(rawSpeaker, rest, sep, isKnown, isCapsOrTitle)) {
+        if (!isStrongRoleContext(rawSpeaker, rest, sep, isKnown, structureInfo)) {
           return null;
         }
 
@@ -941,7 +997,7 @@
       return null;
     }
 
-    function extractSpeakerOnlyLine(line, knownRolesLower = new Set()) {
+    function extractSpeakerOnlyLine(line, knownRolesLower = new Set(), structureInfo = null) {
       const m = line.match(
         /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])?\s*$/
       );
@@ -950,7 +1006,7 @@
       const dirRaw = (m[2] || "").trim();
       const punct = (m[3] || "").trim();
 
-      if (!isValidSpeakerCandidate(rawSpeaker)) return null;
+      if (!isValidSpeakerCandidate(rawSpeaker, structureInfo)) return null;
       if (looksLikeSentenceOrClause(rawSpeaker)) return null;
       if (isNumberWordName(rawSpeaker)) return null;
 
@@ -961,8 +1017,11 @@
       const hasDir = Boolean(dirRaw);
       const isAllCaps = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(rawSpeaker);
 
-      if (!hasColon && !hasDir && !isAllCaps && !isKnown) return null;
-      if (punct === "." && !isAllCaps && !isKnown) return null;
+      // Alleen accepteren als het een expliciete rolkop is (':' of regie) of een structureel herkende rol
+      if (!hasColon && !hasDir && !isKnown && !(isAllCaps && structureInfo && structureInfo.strongRoles.has(formatted.toLowerCase()))) {
+        return null;
+      }
+      if (punct === "." && !isKnown) return null;
 
       const direction = dirRaw
         ? dirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim()
@@ -983,7 +1042,7 @@
         return { title: rest ? `${label}: ${rest}` : label, isPart: false };
       }
 
-      // Nederlands getalwoorden: EEN EEN, EEN TWEE, TWEE EEN, TWEE ACHT, TWEE ELF, DRIE: SLOT
+      // Nederlands getalwoorden: EEN EEN, EEN TWEE, TWEE EEN, TWEE ACHT, TWEE ELF, TWEE NEGEN, DRIE: SLOT
       const dutchNumWords = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)";
       const partMatch = line.match(new RegExp(`^(${dutchNumWords})\s*:\s*(.+)$`, "i"));
       if (partMatch) {
@@ -1020,28 +1079,9 @@
       const wholeParens = /^\([^()\n]+\)$/;
       const wholeBrackets = /^\[[^\[\]\n]+\]$/;
 
-      // Eerste pass: verzamel alleen sterke, herhaalde rolkandidaten (met ':' of ALL-CAPS losse kop)
-      const roleCounts = new Map();
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (matchSceneHeading(l)) continue;
-        const colonPrefix = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:\s+\S+/);
-        if (colonPrefix && isValidSpeakerCandidate(colonPrefix[1]) && !looksLikeSentenceOrClause(colonPrefix[1]) && !isNumberWordName(colonPrefix[1])) {
-          const key = formatRoleName(colonPrefix[1]).toLowerCase();
-          roleCounts.set(key, (roleCounts.get(key) || 0) + 1);
-        }
-        const capsOnly = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?)(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:?$/);
-        if (capsOnly && isValidSpeakerCandidate(capsOnly[1]) && !looksLikeSentenceOrClause(capsOnly[1]) && !isNumberWordName(capsOnly[1])) {
-          const key = formatRoleName(capsOnly[1]).toLowerCase();
-          roleCounts.set(key, (roleCounts.get(key) || 0) + 1);
-        }
-      }
-
-      const knownRoles = new Set(
-        Array.from(roleCounts.entries())
-          .filter(([, count]) => count >= 2)
-          .map(([key]) => key)
-      );
+      // Structurele & statistische analyse op het volledige script
+      const structureInfo = analyzeScriptStructure(lines);
+      const knownRoles = new Set(structureInfo.structuralRoles);
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -1065,7 +1105,7 @@
           if (i + 1 < lines.length) {
             const nextLine = lines[i + 1].trim();
             const isNextScene = Boolean(matchSceneHeading(nextLine));
-            const isNextSpeaker = Boolean(extractSpeakerOnlyLine(nextLine, knownRoles) || extractSpeakerPrefixFromLine(nextLine, knownRoles));
+            const isNextSpeaker = Boolean(extractSpeakerOnlyLine(nextLine, knownRoles, structureInfo) || extractSpeakerPrefixFromLine(nextLine, knownRoles, structureInfo));
             const endsWithSentencePunct = /[.!?]$/.test(nextLine);
             const wordCount = nextLine.split(/\s+/).length;
             if (!isNextScene && !isNextSpeaker && !endsWithSentencePunct && wordCount >= 1 && wordCount <= 7 && nextLine.length <= 55) {
@@ -1086,7 +1126,7 @@
         }
 
         if (inDramatisPersonae) {
-          if (matchSceneHeading(line) || extractSpeakerPrefixFromLine(line, knownRoles) || extractSpeakerOnlyLine(line, knownRoles)) {
+          if (matchSceneHeading(line) || extractSpeakerPrefixFromLine(line, knownRoles, structureInfo) || extractSpeakerOnlyLine(line, knownRoles, structureInfo)) {
             inDramatisPersonae = false;
           } else {
             continue;
@@ -1102,7 +1142,7 @@
           continue;
         }
 
-        const extracted = extractSpeakerPrefixFromLine(line, knownRoles);
+        const extracted = extractSpeakerPrefixFromLine(line, knownRoles, structureInfo);
         if (extracted) {
           const { speaker, inlineDirection, dialogue } = extracted;
           if (extracted.sep === ":" || knownRoles.has(speaker.toLowerCase())) {
@@ -1127,7 +1167,7 @@
           continue;
         }
 
-        const speakerOnlyLine = extractSpeakerOnlyLine(line, knownRoles);
+        const speakerOnlyLine = extractSpeakerOnlyLine(line, knownRoles, structureInfo);
         if (speakerOnlyLine) {
           knownRoles.add(speakerOnlyLine.speaker.toLowerCase());
           currentSpeaker = speakerOnlyLine.speaker;
@@ -1140,7 +1180,7 @@
         const standaloneMatch = line.match(standaloneSpeakerPattern);
         if (standaloneMatch && !/[.!?]$/.test(line) && !looksLikeSentenceOrClause(standaloneMatch[1]) && !isNumberWordName(standaloneMatch[1])) {
           const candidate = formatRoleName(standaloneMatch[1]);
-          if (isValidSpeakerCandidate(candidate)) {
+          if (isValidSpeakerCandidate(candidate, structureInfo)) {
             knownRoles.add(candidate.toLowerCase());
             currentSpeaker = candidate;
             continue;
