@@ -1066,7 +1066,7 @@
         }
 
         const inlineDir = inlineDirRaw
-          ? inlineDirRaw.replace(/^(\\*|\\(|\\[)|(\\*|\\)|\\])$/g, "").trim()
+          ? inlineDirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim()
           : "";
 
         return {
