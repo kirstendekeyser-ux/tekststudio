@@ -896,20 +896,19 @@
 
     function isValidSpeakerCandidate(rawName, structureInfo = null) {
       const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
-      if (!trimmed || trimmed.length > 26) return false;
-      if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(trimmed)) {
+      if (!trimmed || trimmed.length > 28) return false;
+      if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(trimmed)) return false;
+      if (!/^(?:(?:mevr\.?|mevrouw(?:\s+van)?|meneer|mijnheer|dhr\.?)\s+)?[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*|\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(trimmed)) {
         return false;
       }
 
       const words = trimmed.split(/\s+/);
-      if (words.length > 3) return false;
+      if (words.length > 4) return false;
 
-      // Telwoord- en getalcombinaties zoals "TWEE ACHT", "TWEE DRIE", "TWEE ELF", "TWEE NEGEN"
       if (isNumberWordName(trimmed)) return false;
 
-      // Als we structurele statistieken hebben en het label komt in het hele script slechts 1 keer voor zonder ':'
       if (structureInfo && structureInfo.labelStats) {
-        const key = formatRoleName(trimmed).toLowerCase();
+        const key = canonicalRoleKey(trimmed, structureInfo.aliasMap);
         const stat = structureInfo.labelStats.get(key);
         if (stat && stat.totalOccurrences === 1 && stat.colonCount === 0) {
           return false;
@@ -919,14 +918,85 @@
       return true;
     }
 
+    function canonicalRoleKey(rawName, aliasMap = null) {
+      const s = String(rawName || "").trim().replace(/\s+/g, " ");
+      const low = s.toLowerCase().replace(/\.$/, "");
+      if (!low || /^(?:mevr|mevrouw|meneer|mijnheer|dhr)$/.test(low)) return "";
+      if (aliasMap && aliasMap.has(low)) {
+        return aliasMap.get(low);
+      }
+      let norm = low
+        .replace(/^(?:mevr\.?|mevrouw)\s+v\.?\s+/, "mevrouw van ")
+        .replace(/^(?:mevr\.?|mevrouw)\s+/, "mevrouw ")
+        .replace(/^(?:meneer|mijnheer|dhr\.?)\s+/, "");
+      if (aliasMap && aliasMap.has(norm)) {
+        return aliasMap.get(norm);
+      }
+      return norm;
+    }
+
+    function extractPersonaeAliasesFromLines(lines) {
+      const aliasMap = new Map();
+      const displayMap = new Map();
+      let inList = false;
+
+      for (let i = 0; i < Math.min(lines.length, 90); i++) {
+        const s = String(lines[i] || "").trim();
+        if (!s) continue;
+        if (/^(?:dramatis\s+personae|personages|rolverdeling)\b/i.test(s)) {
+          inList = true;
+          continue;
+        }
+        if (inList) {
+          if (/^\(|^\[|^\*|^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s) || s.length > 38) {
+            if (displayMap.size > 0) break;
+            continue;
+          }
+          const entry = s.split(/,|\.\s+/)[0].trim().replace(/\.$/, "");
+          if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(entry)) continue;
+          if (entry.length >= 2 && entry.length <= 32 && entry.split(/\s+/).length <= 4) {
+            const canon = canonicalRoleKey(entry);
+            if (!canon) continue;
+            const disp = formatRoleName(entry);
+            displayMap.set(canon, disp);
+            aliasMap.set(entry.toLowerCase(), canon);
+            aliasMap.set(canon, canon);
+
+            const mMan = entry.match(/^(?:meneer|mijnheer|dhr\.?)\s+(.+)$/i);
+            if (mMan && mMan[1].trim().length >= 2) {
+              const sub = mMan[1].trim().toLowerCase();
+              aliasMap.set(sub, canon);
+              aliasMap.set(`meneer ${sub}`, canon);
+            }
+
+            const mWom = entry.match(/^(?:mevrouw|mevr\.?)\s+(.+)$/i);
+            if (mWom && mWom[1].trim().length >= 2) {
+              const sub = mWom[1].trim().toLowerCase();
+              aliasMap.set(sub, canon);
+              aliasMap.set(`mevr. ${sub}`, canon);
+              aliasMap.set(`mevr. v. ${sub}`, canon);
+              aliasMap.set(`mevr. van ${sub}`, canon);
+              aliasMap.set(`mevrouw ${sub}`, canon);
+              aliasMap.set(`mevrouw van ${sub}`, canon);
+            }
+          }
+        }
+      }
+
+      if (!aliasMap.has("zoon")) {
+        aliasMap.set("zoon", "zoon");
+        if (!displayMap.has("zoon")) displayMap.set("zoon", "Zoon");
+      }
+
+      return { aliasMap, displayMap };
+    }
+
     function looksLikeSentenceOrClause(text) {
       const t = String(text || "").trim();
       if (!t) return false;
-      // Leestekens binnenin of uitroep-/vraag-/kommatekens duiden op een zin of zinsdeel
       if (/[!?,;…]/.test(t)) return true;
-      // Meer dan 3 woorden zonder naam-tussenvoegsels is zelden een rolnaam
       const words = t.split(/\s+/);
-      if (words.length > 3) return true;
+      if (words.length > 4) return true;
       return false;
     }
 
@@ -937,11 +1007,10 @@
       if (isNumberWordName(trimmed)) return false;
 
       const words = trimmed.split(/\s+/);
-      if (words.length > 3) return false;
+      if (words.length > 4) return false;
 
       if (sep === ":") {
-        if (words.length > 3) return false;
-        // Klein geschreven meerwoordig zinsdeel vóór ':' zonder bekende rol is geen rolnaam
+        if (words.length > 4) return false;
         if (/^[a-zà-ÿ]/.test(trimmed) && !isKnownRole && words.length > 1) {
           return false;
         }
@@ -949,10 +1018,20 @@
       }
 
       if (sep === ".") {
-        // Een punt (.) na een naam komt bij zinnen/afkortingen voor: alleen accepteren als rol structureel herkend is of kort ALL-CAPS
         const isAllCapsShort = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,18}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,18})?$/.test(trimmed);
         if (!isKnownRole && !isAllCapsShort) {
           return false;
+        }
+        return true;
+      }
+
+      if (sep === " ") {
+        if (!isKnownRole) return false;
+        if (words.length === 1 && /^[a-zà-ÿ]/.test(trimmed)) {
+          const canon = canonicalRoleKey(trimmed, structureInfo ? structureInfo.aliasMap : null);
+          if (!canon || !(structureInfo && structureInfo.displayMap && structureInfo.displayMap.has(canon))) {
+            return false;
+          }
         }
         return true;
       }
@@ -961,8 +1040,11 @@
     }
 
     function extractSpeakerPrefixFromLine(line, knownRolesLower, structureInfo = null) {
+      const honorificName = "(?:(?:mevr\.?|mevrouw)(?:\s+v\.?|\s+van)?|meneer|mijnheer|dhr\.?)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20})?";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}|\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}){0,2}";
+
       const withPunctMatch = line.match(
-        /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])\s+(.+)$/
+        new RegExp(`^(${honorificName}|${generalName})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])\s+(.+)$`)
       );
 
       if (withPunctMatch) {
@@ -972,10 +1054,12 @@
         const rest = (withPunctMatch[4] || "").trim();
 
         if (!rest) return null;
+        if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
         if (/^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(rest)) return null;
 
-        const formatted = formatRoleName(rawSpeaker);
-        const isKnown = knownRolesLower.has(formatted.toLowerCase());
+        const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
+        const formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
+        const isKnown = knownRolesLower.has(formatted.toLowerCase()) || (canon && structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon));
 
         if (!isStrongRoleContext(rawSpeaker, rest, sep, isKnown, structureInfo)) {
           return null;
@@ -991,6 +1075,36 @@
           dialogue: rest,
           hasSeparator: true,
           sep
+        };
+      }
+
+      // Werkteater / witruimte-gescheiden sprekers: bijv. "directrice  Bent u..." of "mevr. Van Draden  Ik moet..."
+      const withSpaceMatch = line.match(
+        new RegExp(`^(${honorificName}|${generalName})\s+([A-ZÀ-ÿ"“'\(…].+)$`)
+      );
+
+      if (withSpaceMatch) {
+        const rawSpeaker = withSpaceMatch[1].trim();
+        const rest = (withSpaceMatch[2] || "").trim();
+        if (!rest) return null;
+        if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
+
+        const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
+        if (!canon) return null;
+
+        const formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
+        const isKnown = knownRolesLower.has(formatted.toLowerCase()) || Boolean(structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon));
+
+        if (!isStrongRoleContext(rawSpeaker, rest, " ", isKnown, structureInfo)) {
+          return null;
+        }
+
+        return {
+          speaker: formatted,
+          inlineDirection: null,
+          dialogue: rest,
+          hasSeparator: true,
+          sep: " "
         };
       }
 
@@ -1011,13 +1125,13 @@
       if (isNumberWordName(rawSpeaker)) return null;
 
       const words = rawSpeaker.split(/\s+/);
-      const formatted = formatRoleName(rawSpeaker);
-      const isKnown = knownRolesLower && knownRolesLower.has(formatted.toLowerCase());
+      const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
+      const formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
+      const isKnown = knownRolesLower && (knownRolesLower.has(formatted.toLowerCase()) || (canon && structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon)));
       const hasColon = punct === ":";
       const hasDir = Boolean(dirRaw);
       const isAllCaps = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(rawSpeaker);
 
-      // Alleen accepteren als het een expliciete rolkop is (':' of regie) of een structureel herkende rol
       if (!hasColon && !hasDir && !isKnown && !(isAllCaps && structureInfo && structureInfo.strongRoles.has(formatted.toLowerCase()))) {
         return null;
       }
@@ -1034,7 +1148,6 @@
     }
 
     function matchSceneHeading(line) {
-      // Klassiek: ACT 1, SCENE 1, AKTE I, BEDRIJF 2
       const classicMatch = line.match(/^(act\s+[ivxlcdm0-9]+|sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i);
       if (classicMatch) {
         const label = classicMatch[1].toUpperCase();
@@ -1042,7 +1155,6 @@
         return { title: rest ? `${label}: ${rest}` : label, isPart: false };
       }
 
-      // Nederlands getalwoorden: EEN EEN, EEN TWEE, TWEE EEN, TWEE ACHT, TWEE ELF, TWEE NEGEN, DRIE: SLOT
       const dutchNumWords = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)";
       const partMatch = line.match(new RegExp(`^(${dutchNumWords})\s*:\s*(.+)$`, "i"));
       if (partMatch) {
@@ -1073,15 +1185,45 @@
       let currentSpeaker = null;
       let inDramatisPersonae = false;
 
-      const personaeHeadingPattern = /^(dramatis\s+personae|personages)\b/i;
+      const personaeHeadingPattern = /^(dramatis\s+personae|personages|rolverdeling)\b/i;
       const standaloneSpeakerPattern = /^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]*(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]*){0,2}):$/;
       const wholeAsterisk = /^\*[^*\n]+\*$/;
       const wholeParens = /^\([^()\n]+\)$/;
       const wholeBrackets = /^\[[^\[\]\n]+\]$/;
 
-      // Structurele & statistische analyse op het volledige script
       const structureInfo = analyzeScriptStructure(lines);
+      const personaeInfo = extractPersonaeAliasesFromLines(lines);
+      structureInfo.aliasMap = personaeInfo.aliasMap;
+      structureInfo.displayMap = personaeInfo.displayMap;
+
+      const honorificName = "(?:(?:mevr\.?|mevrouw)(?:\s+v\.?|\s+van)?|meneer|mijnheer|dhr\.?)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20})?";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}|\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]{1,20}){0,2}";
+      const spaceRoleRe = new RegExp(`^(${honorificName}|${generalName})\s+([A-ZÀ-ÿ"“'\(…].+)$`);
+
+      const aliasCounts = new Map();
+      for (const l of lines) {
+        const m = l.match(spaceRoleRe);
+        if (m) {
+          const ck = canonicalRoleKey(m[1].trim(), personaeInfo.aliasMap);
+          if (ck) {
+            aliasCounts.set(ck, (aliasCounts.get(ck) || 0) + 1);
+          }
+        }
+      }
+
+      const knownCanon = new Set(structureInfo.strongRoles || []);
+      for (const [ck, cnt] of aliasCounts.entries()) {
+        if (cnt >= 2 || (personaeInfo.displayMap.has(ck) && cnt >= 1)) {
+          knownCanon.add(ck);
+        }
+      }
+      structureInfo.knownCanon = knownCanon;
+
       const knownRoles = new Set(structureInfo.structuralRoles);
+      for (const ck of knownCanon) {
+        const disp = personaeInfo.displayMap.get(ck) || formatRoleName(ck);
+        knownRoles.add(disp.toLowerCase());
+      }
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -1126,7 +1268,7 @@
         }
 
         if (inDramatisPersonae) {
-          if (matchSceneHeading(line) || extractSpeakerPrefixFromLine(line, knownRoles, structureInfo) || extractSpeakerOnlyLine(line, knownRoles, structureInfo)) {
+          if (matchSceneHeading(line) || extractSpeakerPrefixFromLine(line, knownRoles, structureInfo) || extractSpeakerOnlyLine(line, knownRoles, structureInfo) || wholeParens.test(line)) {
             inDramatisPersonae = false;
           } else {
             continue;
@@ -1138,7 +1280,6 @@
             type: "regie",
             tekst: line.slice(1, -1).trim(),
           });
-          currentSpeaker = null;
           continue;
         }
 
