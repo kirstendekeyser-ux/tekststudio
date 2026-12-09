@@ -696,7 +696,7 @@
 
     function isValidSpeakerCandidate(rawName) {
       const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
-      if (!trimmed || trimmed.length > 32) return false;
+      if (!trimmed || trimmed.length > 36) return false;
       if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]*$/.test(trimmed)) return false;
 
       const words = trimmed.split(/\s+/);
@@ -704,32 +704,96 @@
 
       const lower = trimmed.toLowerCase();
 
+      // Alleen echte niet-rol metadata/voornaamwoorden uitsluiten (geen taalwoorden voor groepen/iedereen)
       const blockedExact = new Set([
         "tel", "telefoon", "fax", "e-mail", "email", "www", "http", "https",
         "adres", "datum", "pagina", "isbn", "btw", "iban", "opmerking", "let op",
         "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien",
         "elf", "twaalf", "dertien", "veertien", "vijftien",
         "ik", "jij", "je", "hij", "zij", "ze", "wij", "we", "jullie",
-        "iemand", "niemand", "ieder", "iedereen",
         "dit", "dat", "deze", "die", "hier", "daar", "toen", "dus", "maar", "want", "omdat",
         "en", "of", "als", "zo", "nu", "dan", "nog", "al", "ook", "wel", "niet"
       ]);
       if (blockedExact.has(lower)) return false;
 
-      // Blokkeer zinsbeginnen en zinnen met werkwoorden/voornaamwoorden
-      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|iemand|niemand|ieder|iedereen|toen|maar|want|omdat|als|en|of)\b/i.test(trimmed)) {
+      if (/^(dus|ik|je|jij|hij|zij|ze|we|wij|toen|maar|want|omdat|als|en|of)\b/i.test(trimmed)) {
         return false;
       }
       if (/\b(zeggen|zegt|zei|vraagt|vroeg|antwoordt|antwoordde|zal|zullen|zou|zouden|kan|kunnen|kon|konden|moet|moeten|moest|wil|willen|wou|heeft|hebben|had|hadden|is|zijn|was|waren)\b/i.test(trimmed)) {
         return false;
       }
 
-      // Namen van 3-4 woorden zijn in toneelteksten doorgaans samengestelde rolbeschrijvingen (met 'van', 'als', 'der', 'den')
       if (words.length >= 3 && !/\b(van|als|der|den)\b/i.test(trimmed)) {
         return false;
       }
 
       return true;
+    }
+
+    function extractSpeakerPrefixFromLine(line, knownRolesLower) {
+      // Ondersteunt:
+      // 1. "Rol: tekst" of "Rol (regie): tekst"
+      // 2. "Rol. tekst" of "Rol (regie). tekst" of "Rol [regie]. tekst"
+      // 3. "Rol (regie)" (alleen rol + regie, tekst op volgende regel)
+      const withPunctMatch = line.match(
+        /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,35}?)(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])\s*(.*)$/
+      );
+
+      if (withPunctMatch) {
+        const rawSpeaker = withPunctMatch[1].trim();
+        const inlineDirRaw = (withPunctMatch[2] || "").trim();
+        const sep = withPunctMatch[3];
+        const rest = (withPunctMatch[4] || "").trim();
+
+        const looksLikeTime = /^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(rest);
+        if (!looksLikeTime && isValidSpeakerCandidate(rawSpeaker)) {
+          const formatted = formatRoleName(rawSpeaker);
+          const isKnown = knownRolesLower.has(formatted.toLowerCase());
+
+          // Bij een punt ('.') willen we niet zomaar een willekeurige zin als rol aanzien tenzij
+          // het een bekende rol is of kort (1-2 woorden) en gevolgd wordt door tekst of inline regie.
+          if (sep === ".") {
+            const wordCount = rawSpeaker.split(/\s+/).length;
+            if (!isKnown && wordCount > 2) {
+              return null;
+            }
+          }
+
+          const inlineDir = inlineDirRaw
+            ? inlineDirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim()
+            : "";
+
+          return {
+            speaker: formatted,
+            inlineDirection: inlineDir || null,
+            dialogue: rest,
+            hasSeparator: true,
+            sep
+          };
+        }
+      }
+
+      // Alleen rol + regie op één regel zonder punt/dubbele punt, bv. "Laura (glimlachend)"
+      const roleWithInlineDirOnly = line.match(
+        /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,35}?)\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\])\s*$/
+      );
+      if (roleWithInlineDirOnly) {
+        const rawSpeaker = roleWithInlineDirOnly[1].trim();
+        const inlineDirRaw = roleWithInlineDirOnly[2].trim();
+        if (isValidSpeakerCandidate(rawSpeaker)) {
+          const formatted = formatRoleName(rawSpeaker);
+          const inlineDir = inlineDirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim();
+          return {
+            speaker: formatted,
+            inlineDirection: inlineDir || null,
+            dialogue: "",
+            hasSeparator: false,
+            sep: null
+          };
+        }
+      }
+
+      return null;
     }
 
     function parseTxtScript(rawText, customTitle) {
@@ -748,8 +812,26 @@
       const nonSpeakerPrefixes = /^(tel|telefoon|fax|e-?mail|email|www|http|https|adres|datum|pagina|isbn|btw|iban|auteursbureau)\b/i;
       const wholeAsterisk = /^\*[^*\n]+\*$/;
       const wholeParens = /^\([^()\n]+\)$/;
+      const wholeBrackets = /^\[[^\[\]\n]+\]$/;
 
-      const knownRolesInScript = new Set();
+      // Eerste lichte verkenning van herhalende prefixen (taalonafhankelijk, incl. All / Iedereen / Tous)
+      const prefixFreq = new Map();
+      for (const l of lines) {
+        const m = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s'\-]{0,28}?)(?:\s*\([^()\n]+\)|\s*\[[^\[\]\n]+\])?\s*[:.]\s+\S+/);
+        if (m) {
+          const cand = m[1].trim();
+          if (cand.split(/\s+/).length <= 2 && isValidSpeakerCandidate(cand)) {
+            const key = formatRoleName(cand).toLowerCase();
+            prefixFreq.set(key, (prefixFreq.get(key) || 0) + 1);
+          }
+        }
+      }
+
+      const knownRolesInScript = new Set(
+        Array.from(prefixFreq.entries())
+          .filter(([, count]) => count >= 2)
+          .map(([key]) => key)
+      );
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -818,7 +900,7 @@
           continue;
         }
 
-        if (wholeAsterisk.test(line) || wholeParens.test(line)) {
+        if (wholeAsterisk.test(line) || wholeParens.test(line) || wholeBrackets.test(line)) {
           currentScene.blokken.push({
             type: "regie",
             tekst: line.slice(1, -1).trim(),
@@ -827,37 +909,40 @@
           continue;
         }
 
-        const spkMatch = line.match(speakerColonPattern);
-        if (spkMatch) {
-          const rawSpeaker = spkMatch[1].trim();
-          const dialogue = spkMatch[2].trim();
-          const looksLikeTime = /^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(dialogue);
+        const extracted = extractSpeakerPrefixFromLine(line, knownRolesInScript);
+        if (extracted) {
+          const { speaker, inlineDirection, dialogue, hasSeparator, sep } = extracted;
+          const alreadyKnown = knownRolesInScript.has(speaker.toLowerCase());
 
-          if (!looksLikeTime && isValidSpeakerCandidate(rawSpeaker)) {
-            const speaker = formatRoleName(rawSpeaker);
-            const alreadyKnown = knownRolesInScript.has(speaker.toLowerCase());
-
-            // Een regel die eindigt op ':' zonder tekst erachter is zelden een nieuwe onbekende rol
-            if (!dialogue && !alreadyKnown) {
-              currentScene.blokken.push({ type: "regie", tekst: line });
-              continue;
-            }
-
-            knownRolesInScript.add(speaker.toLowerCase());
-            currentSpeaker = speaker;
-
-            if (dialogue) {
-              const segments = splitInlineStageDirections(dialogue);
-              for (const seg of segments) {
-                if (seg.type === "regie") {
-                  currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
-                } else if (seg.tekst) {
-                  currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
-                }
-              }
-            }
+          // Bij een regel zonder scheidingsteken (bv. "Laura (glimlachend)") alleen als spreker nemen als de rol al bekend is of er tekst volgt
+          if (!hasSeparator && !alreadyKnown) {
+            currentScene.blokken.push({ type: "regie", tekst: line });
             continue;
           }
+
+          if (sep === ":" && !dialogue && !alreadyKnown && !inlineDirection) {
+            currentScene.blokken.push({ type: "regie", tekst: line });
+            continue;
+          }
+
+          knownRolesInScript.add(speaker.toLowerCase());
+          currentSpeaker = speaker;
+
+          if (inlineDirection) {
+            currentScene.blokken.push({ type: "regie", tekst: inlineDirection });
+          }
+
+          if (dialogue) {
+            const segments = splitInlineStageDirections(dialogue);
+            for (const seg of segments) {
+              if (seg.type === "regie") {
+                currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
+              } else if (seg.tekst) {
+                currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
+              }
+            }
+          }
+          continue;
         }
 
         // Losse naamregel zonder (of met) dubbele punt wanneer het om een bekende rol gaat of gevolgd wordt door een zin
@@ -870,6 +955,7 @@
             nextLine &&
             !wholeAsterisk.test(nextLine) &&
             !wholeParens.test(nextLine) &&
+            !wholeBrackets.test(nextLine) &&
             !dutchSceneHeadingPattern.test(nextLine) &&
             !scenePattern.test(nextLine) &&
             !speakerColonPattern.test(nextLine);
