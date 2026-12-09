@@ -860,18 +860,19 @@
         }
       }
 
-      // Detecteer structurele scène-/sectiepatronen (bijv. herhalende patronen zoals "TWEE NEGEN", "EEN EEN", "ACT 1")
+      // Detecteer structurele rol- en sectiepatronen op basis van herhaling & positie in het document
       const structuralRoles = new Set();
       const strongRoles = new Set();
 
-      // Bereken mediane afstand tussen voorkomen van een label om sectie/scène-koppen te onderscheiden van dialogen
       for (const [key, stat] of labelStats.entries()) {
         if (isNumberWordName(stat.display)) continue;
 
         const strongSignals = stat.colonCount + stat.standaloneCapsCount;
-        // Een echte rol komt doorgaans minstens 2 keer voor met sterk sprekerssignaal,
-        // of 1 keer met expliciete ':' en niet als losse all-caps sectie-kop alleen
+        // Een echte rol komt doorgaans minstens 2 keer voor met sterk sprekerssignaal (':' of ALL-CAPS kop),
+        // of herhaald met een punt-scheidingsteken ('. ') op sprekerspositie (1-2 woorden, geen kleine-letter start),
+        // of 1 keer met expliciete ':' en niet als losse all-caps sectie-kop alleen.
         const isRepeatedStrong = strongSignals >= 2;
+        const isRepeatedPeriodRole = stat.periodCount >= 2 && stat.wordCount <= 2 && !stat.hasLowerStart;
         const isSingleExplicitColon = stat.colonCount >= 1 && stat.standaloneCapsCount === 0 && stat.wordCount <= 2 && !stat.hasLowerStart;
 
         // Als een ALL-CAPS label alleen 1x voorkomt als losse kop zonder ':', is het vaker een kop/titel dan een rol
@@ -879,8 +880,7 @@
           continue;
         }
 
-        // Controleer spreiding: sectiekoppen met nummering verschijnen vaak verspreid of als éénmalige/zeldzame koppen
-        if (isRepeatedStrong || isSingleExplicitColon) {
+        if (isRepeatedStrong || isRepeatedPeriodRole || isSingleExplicitColon) {
           strongRoles.add(key);
           structuralRoles.add(key);
         }
