@@ -2050,6 +2050,16 @@
       renderScript();
     }
 
+    let lastSplitCursorPos = {};
+
+    function recordInlineCursorPos(lineId, el) {
+      if (!el || typeof el.selectionStart !== "number") return;
+      lastSplitCursorPos[lineId] = {
+        start: el.selectionStart,
+        end: typeof el.selectionEnd === "number" ? el.selectionEnd : el.selectionStart
+      };
+    }
+
     function splitInlineEditAtCursor(lineId, event) {
       if (event) event.stopPropagation();
       const info = parseLineId(lineId);
@@ -2060,20 +2070,36 @@
       const currentVal = input ? input.value : state.editingDraftText;
       const currentRole = roleSel ? roleSel.value : state.editingDraftRole;
 
-      if (!input || document.activeElement !== input) {
+      let start = null;
+      let end = null;
+
+      if (input && typeof input.selectionStart === "number") {
+        start = input.selectionStart;
+        end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+      }
+
+      const saved = lastSplitCursorPos[lineId];
+      if ((start === null || (start === 0 && end === 0)) && saved && typeof saved.start === "number") {
+        start = saved.start;
+        end = typeof saved.end === "number" ? saved.end : start;
+      }
+
+      if (typeof start !== "number" || start <= 0 || start >= currentVal.length) {
         state.editingDraftText = currentVal;
         state.editingDraftRole = currentRole;
-        state.editFeedbackMessage = "Plaats eerst uw cursor in de tekst op het punt waar u wilt splitsen.";
+        state.editFeedbackMessage = "Plaats eerst uw cursor in de tekst op het punt waar u wilt splitsen (niet helemaal vooraan of achteraan).";
         renderScript();
         setTimeout(() => {
           const el = document.getElementById(`inlineEditInput-${lineId}`);
-          if (el) el.focus();
+          if (el) {
+            el.focus();
+            if (saved && typeof saved.start === "number") {
+              el.setSelectionRange(saved.start, saved.end);
+            }
+          }
         }, 20);
         return;
       }
-
-      const start = typeof input.selectionStart === "number" ? input.selectionStart : currentVal.length;
-      const end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
 
       const part1 = currentVal.slice(0, start).trim();
       const part2 = currentVal.slice(end).trim();
@@ -2102,6 +2128,7 @@
       }
 
       info.scene.blokken.splice(info.bIdx + 1, 0, secondBlok);
+      delete lastSplitCursorPos[lineId];
 
       const newLineId = `${info.sIdx}-${info.bIdx + 1}`;
       state.activeLineId = newLineId;
@@ -2157,7 +2184,7 @@
             </select>
             <span class="text-[11px] text-stone-500 dark:text-stone-400">Zet de cursor in de tekst en klik op <strong>Splitsen</strong> om in twee regels op te breken.</span>
           </div>
-          <textarea id="inlineEditInput-${lineId}" rows="2" oninput="updateInlineDraftText(this.value)" onkeydown="handleInlineEditKeydown(event, '${lineId}')" class="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-sm text-stone-900 dark:text-stone-100 p-2.5 leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(state.editingDraftText)}</textarea>
+          <textarea id="inlineEditInput-${lineId}" rows="2" oninput="updateInlineDraftText(this.value); recordInlineCursorPos('${lineId}', this)" onclick="recordInlineCursorPos('${lineId}', this)" onkeyup="recordInlineCursorPos('${lineId}', this)" onselect="recordInlineCursorPos('${lineId}', this)" onkeydown="handleInlineEditKeydown(event, '${lineId}')" class="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-sm text-stone-900 dark:text-stone-100 p-2.5 leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(state.editingDraftText)}</textarea>
           ${feedbackHtml}
           <div class="flex flex-wrap items-center justify-between gap-2">
             <button type="button" onclick="splitInlineEditAtCursor('${lineId}', event)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-300 dark:border-stone-600 transition-colors">
