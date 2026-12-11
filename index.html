@@ -938,6 +938,7 @@
     function extractPersonaeAliasesFromLines(lines) {
       const aliasMap = new Map();
       const displayMap = new Map();
+      const listedRoles = [];
       let inList = false;
 
       for (let i = 0; i < Math.min(lines.length, 90); i++) {
@@ -952,6 +953,10 @@
             if (displayMap.size > 0) break;
             continue;
           }
+          if (/^\d{1,3}$/.test(s)) {
+            if (displayMap.size > 0) break;
+            continue;
+          }
           const entry = s.split(/,|\.\s+/)[0].trim().replace(/\.$/, "");
           if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(entry)) continue;
           if (entry.length >= 2 && entry.length <= 32 && entry.split(/\s+/).length <= 4) {
@@ -959,7 +964,9 @@
             if (!canon) continue;
             const disp = formatRoleName(entry);
             displayMap.set(canon, disp);
+            listedRoles.push(disp);
             aliasMap.set(entry.toLowerCase(), canon);
+            aliasMap.set(disp.toLowerCase(), canon);
             aliasMap.set(canon, canon);
 
             const mMan = entry.match(/^(?:meneer|mijnheer|dhr\.?)\s+(.+)$/i);
@@ -983,12 +990,13 @@
         }
       }
 
-      if (!aliasMap.has("zoon")) {
+      const hasExplicitList = listedRoles.length >= 2;
+      if (!hasExplicitList && !aliasMap.has("zoon")) {
         aliasMap.set("zoon", "zoon");
         if (!displayMap.has("zoon")) displayMap.set("zoon", "Zoon");
       }
 
-      return { aliasMap, displayMap };
+      return { aliasMap, displayMap, listedRoles, hasExplicitList };
     }
 
     function looksLikeSentenceOrClause(text) {
@@ -1008,6 +1016,10 @@
 
       const words = trimmed.split(/\s+/);
       if (words.length > 4) return false;
+
+      if (structureInfo && structureInfo.hasExplicitPersonaeList && !isKnownRole) {
+        return false;
+      }
 
       if (sep === ":") {
         if (words.length > 4) return false;
@@ -1131,6 +1143,9 @@
       const hasDir = Boolean(dirRaw);
       const isAllCaps = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(rawSpeaker);
 
+      if (structureInfo && structureInfo.hasExplicitPersonaeList && !isKnown) {
+        return null;
+      }
       if (!hasColon && !hasDir && !isKnown && !(isAllCaps && structureInfo && structureInfo.strongRoles.has(formatted.toLowerCase()))) {
         return null;
       }
@@ -1194,6 +1209,7 @@
       const personaeInfo = extractPersonaeAliasesFromLines(lines);
       structureInfo.aliasMap = personaeInfo.aliasMap;
       structureInfo.displayMap = personaeInfo.displayMap;
+      structureInfo.hasExplicitPersonaeList = personaeInfo.hasExplicitList;
 
       const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
       const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}){0,2}";
@@ -1210,15 +1226,30 @@
         }
       }
 
-      const knownCanon = new Set(structureInfo.strongRoles || []);
-      for (const [ck, cnt] of aliasCounts.entries()) {
-        if (cnt >= 2 || (personaeInfo.displayMap.has(ck) && cnt >= 1)) {
+      const knownCanon = new Set();
+      if (personaeInfo.hasExplicitList) {
+        for (const [ck] of personaeInfo.displayMap.entries()) {
           knownCanon.add(ck);
+        }
+      } else {
+        for (const k of (structureInfo.strongRoles || [])) knownCanon.add(k);
+        for (const [ck, cnt] of aliasCounts.entries()) {
+          if (cnt >= 2 || (personaeInfo.displayMap.has(ck) && cnt >= 1)) {
+            knownCanon.add(ck);
+          }
         }
       }
       structureInfo.knownCanon = knownCanon;
 
-      const knownRoles = new Set(structureInfo.structuralRoles);
+      const knownRoles = new Set();
+      if (!personaeInfo.hasExplicitList) {
+        for (const r of structureInfo.structuralRoles) knownRoles.add(r);
+      }
+      for (const [aliasKey, canonVal] of personaeInfo.aliasMap.entries()) {
+        if (knownCanon.has(canonVal)) {
+          knownRoles.add(aliasKey.toLowerCase());
+        }
+      }
       for (const ck of knownCanon) {
         const disp = personaeInfo.displayMap.get(ck) || formatRoleName(ck);
         knownRoles.add(disp.toLowerCase());
@@ -1319,11 +1350,16 @@
 
         const standaloneMatch = line.match(standaloneSpeakerPattern);
         if (standaloneMatch && !/[.!?]$/.test(line) && !looksLikeSentenceOrClause(standaloneMatch[1]) && !isNumberWordName(standaloneMatch[1])) {
-          const candidate = formatRoleName(standaloneMatch[1]);
-          if (isValidSpeakerCandidate(candidate, structureInfo)) {
-            knownRoles.add(candidate.toLowerCase());
-            currentSpeaker = candidate;
-            continue;
+          const rawCand = standaloneMatch[1].trim();
+          const candCanon = canonicalRoleKey(rawCand, personaeInfo.aliasMap);
+          const candidate = (personaeInfo.displayMap && personaeInfo.displayMap.get(candCanon)) || formatRoleName(rawCand);
+          const isListedOrKnown = knownRoles.has(rawCand.toLowerCase()) || knownRoles.has(candidate.toLowerCase()) || (candCanon && knownCanon.has(candCanon));
+          if (!personaeInfo.hasExplicitList || isListedOrKnown) {
+            if (isValidSpeakerCandidate(candidate, structureInfo)) {
+              if (!personaeInfo.hasExplicitList) knownRoles.add(candidate.toLowerCase());
+              currentSpeaker = candidate;
+              continue;
+            }
           }
         }
 
@@ -1348,6 +1384,7 @@
 
       return {
         titel: customTitle || "Geïmporteerd script",
+        personages: personaeInfo.hasExplicitList ? personaeInfo.listedRoles : [],
         scenes: scenes.filter(s => s.blokken.length > 0),
       };
     }
@@ -1385,19 +1422,25 @@
     // =========================================================================
     function populateRoles() {
       const roles = new Set();
-      state.script.scenes.forEach(scene => {
-        scene.blokken.forEach(blok => {
-          if (
-            blok.type === "dialoog" &&
-            blok.personage &&
-            isValidSpeakerCandidate(blok.personage) &&
-            !looksLikeSentenceOrClause(blok.personage) &&
-            !isNumberWordName(blok.personage)
-          ) {
-            roles.add(formatRoleName(blok.personage));
-          }
+      if (Array.isArray(state.script.personages) && state.script.personages.length > 0) {
+        state.script.personages.forEach(p => {
+          if (p) roles.add(formatRoleName(p));
         });
-      });
+      } else {
+        state.script.scenes.forEach(scene => {
+          scene.blokken.forEach(blok => {
+            if (
+              blok.type === "dialoog" &&
+              blok.personage &&
+              isValidSpeakerCandidate(blok.personage) &&
+              !looksLikeSentenceOrClause(blok.personage) &&
+              !isNumberWordName(blok.personage)
+            ) {
+              roles.add(formatRoleName(blok.personage));
+            }
+          });
+        });
+      }
 
       const select = document.getElementById("roleSelect");
       select.innerHTML = `<option value="ALL">Alle rollen</option>`;
@@ -2503,13 +2546,19 @@
 
     function getAllScriptRoles() {
       const roles = new Set();
-      state.script.scenes.forEach(scene => {
-        scene.blokken.forEach(blok => {
-          if (blok.type === "dialoog" && blok.personage) {
-            roles.add(blok.personage);
-          }
+      if (Array.isArray(state.script.personages) && state.script.personages.length > 0) {
+        state.script.personages.forEach(p => {
+          if (p) roles.add(formatRoleName(p));
         });
-      });
+      } else {
+        state.script.scenes.forEach(scene => {
+          scene.blokken.forEach(blok => {
+            if (blok.type === "dialoog" && blok.personage) {
+              roles.add(formatRoleName(blok.personage));
+            }
+          });
+        });
+      }
       return Array.from(roles).sort((a, b) => a.localeCompare(b, "nl"));
     }
 
