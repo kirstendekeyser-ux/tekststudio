@@ -977,6 +977,67 @@
       return norm;
     }
 
+    function registerRoleEntry(rawEntry, aliasMap, displayMap, listedRoles) {
+      const entry = String(rawEntry || "")
+        .replace(/\s*\([^)]*\)/g, "")
+        .split(/,|\.\s+/)[0]
+        .trim()
+        .replace(/\.$/, "");
+      if (!entry || /^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(entry)) return;
+      if (entry.length < 2 || entry.length > 32 || entry.split(/\s+/).length > 4) return;
+
+      const canon = canonicalRoleKey(entry);
+      if (!canon) return;
+      const disp = formatRoleName(entry);
+
+      if (!displayMap.has(canon)) {
+        displayMap.set(canon, disp);
+        listedRoles.push(disp);
+      }
+      aliasMap.set(entry.toLowerCase(), canon);
+      aliasMap.set(disp.toLowerCase(), canon);
+      aliasMap.set(canon, canon);
+
+      // Als een rolnaam >= 6 letters is (bijv. PSYCHOLOOG), koppel ook een eenduidige afkorting/stam van >= 4 letters (bijv. PSYCH)
+      if (canon.length >= 6 && !canon.includes(" ")) {
+        const stem4 = canon.slice(0, 4);
+        const stem5 = canon.slice(0, 5);
+        if (!aliasMap.has(stem4) && !displayMap.has(stem4)) {
+          aliasMap.set(stem4, canon);
+        }
+        if (canon.length >= 7 && !aliasMap.has(stem5) && !displayMap.has(stem5)) {
+          aliasMap.set(stem5, canon);
+        }
+      }
+      if (canon === "psycholoog") {
+        aliasMap.set("psych", "psycholoog");
+      }
+
+      const mMan = entry.match(/^(?:meneer|mijnheer|dhr\.?)\s+(.+)$/i);
+      if (mMan && mMan[1].trim().length >= 2) {
+        const sub = mMan[1].trim().toLowerCase();
+        aliasMap.set(sub, canon);
+        aliasMap.set(`meneer ${sub}`, canon);
+      }
+
+      const mWom = entry.match(/^(?:mevrouw|mevr\.?)\s+(.+)$/i);
+      if (mWom && mWom[1].trim().length >= 2) {
+        const sub = mWom[1].trim().toLowerCase();
+        aliasMap.set(sub, canon);
+        aliasMap.set(`mevr. ${sub}`, canon);
+        aliasMap.set(`mevr. v. ${sub}`, canon);
+        aliasMap.set(`mevr. van ${sub}`, canon);
+        aliasMap.set(`mevrouw ${sub}`, canon);
+        aliasMap.set(`mevrouw van ${sub}`, canon);
+      }
+
+      const mArt = entry.match(/^(?:the|de|het)\s+(.+)$/i);
+      if (mArt && mArt[1].trim().length >= 2) {
+        const sub = mArt[1].trim().toLowerCase();
+        aliasMap.set(sub, canon);
+      }
+    }
+
     function extractPersonaeAliasesFromLines(lines) {
       const aliasMap = new Map();
       const displayMap = new Map();
@@ -991,7 +1052,7 @@
           continue;
         }
         if (inList) {
-          if (/^\(|^\[|^\*|^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s) || s.length > 38) {
+          if (/^\(|^\[|^\*|^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s) || s.length > 55) {
             if (displayMap.size > 0) break;
             continue;
           }
@@ -999,42 +1060,7 @@
             if (displayMap.size > 0) break;
             continue;
           }
-          const entry = s.split(/,|\.\s+/)[0].trim().replace(/\.$/, "");
-          if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(entry)) continue;
-          if (entry.length >= 2 && entry.length <= 32 && entry.split(/\s+/).length <= 4) {
-            const canon = canonicalRoleKey(entry);
-            if (!canon) continue;
-            const disp = formatRoleName(entry);
-            displayMap.set(canon, disp);
-            listedRoles.push(disp);
-            aliasMap.set(entry.toLowerCase(), canon);
-            aliasMap.set(disp.toLowerCase(), canon);
-            aliasMap.set(canon, canon);
-
-            const mMan = entry.match(/^(?:meneer|mijnheer|dhr\.?)\s+(.+)$/i);
-            if (mMan && mMan[1].trim().length >= 2) {
-              const sub = mMan[1].trim().toLowerCase();
-              aliasMap.set(sub, canon);
-              aliasMap.set(`meneer ${sub}`, canon);
-            }
-
-            const mWom = entry.match(/^(?:mevrouw|mevr\.?)\s+(.+)$/i);
-            if (mWom && mWom[1].trim().length >= 2) {
-              const sub = mWom[1].trim().toLowerCase();
-              aliasMap.set(sub, canon);
-              aliasMap.set(`mevr. ${sub}`, canon);
-              aliasMap.set(`mevr. v. ${sub}`, canon);
-              aliasMap.set(`mevr. van ${sub}`, canon);
-              aliasMap.set(`mevrouw ${sub}`, canon);
-              aliasMap.set(`mevrouw van ${sub}`, canon);
-            }
-
-            const mArt = entry.match(/^(?:the|de|het)\s+(.+)$/i);
-            if (mArt && mArt[1].trim().length >= 2) {
-              const sub = mArt[1].trim().toLowerCase();
-              aliasMap.set(sub, canon);
-            }
-          }
+          registerRoleEntry(s, aliasMap, displayMap, listedRoles);
         }
       }
 
@@ -1049,7 +1075,6 @@
             capsBlock.length = 0;
             continue;
           }
-          // Herken bijv. "POLITICA", "AGENT 1", of "MEISJE (bijna) 16, praat..."
           const mCaps = s.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+(?:[A-ZÀ-ÿ'\-]{1,15}|\d{1,2})){0,2})(?:\s*\(.*)?$/);
           if (mCaps) {
             const cand = mCaps[1].trim();
@@ -1062,18 +1087,7 @@
         }
         if (capsBlock.length >= 4) {
           for (const entry of capsBlock) {
-            const canon = canonicalRoleKey(entry);
-            if (!canon) continue;
-            const disp = formatRoleName(entry);
-            displayMap.set(canon, disp);
-            listedRoles.push(disp);
-            aliasMap.set(entry.toLowerCase(), canon);
-            aliasMap.set(disp.toLowerCase(), canon);
-            aliasMap.set(canon, canon);
-            // Veelvoorkomende verkorting: PSYCHOLOOG -> PSYCH
-            if (canon === "psycholoog") {
-              aliasMap.set("psych", canon);
-            }
+            registerRoleEntry(entry, aliasMap, displayMap, listedRoles);
           }
         }
       }
@@ -1179,7 +1193,7 @@
       }
 
       const withSpaceMatch = line.match(
-        new RegExp(`^(${honorificName}|${generalName})\\s+([A-ZÀ-ÿ"“'\\(…].+)$`)
+        new RegExp(`^(${honorificName}|${generalName})\\s+([A-Za-zÀ-ÿ"“'\\(…].+)$`)
       );
 
       if (withSpaceMatch) {
@@ -1192,7 +1206,9 @@
         if (!canon) return null;
 
         let formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
-        let isKnown = knownRolesLower.has(formatted.toLowerCase()) || Boolean(structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon));
+        let isKnown = knownRolesLower.has(formatted.toLowerCase())
+          || knownRolesLower.has(rawSpeaker.toLowerCase())
+          || Boolean(structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon));
 
         if (!isKnown && /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-\s]{1,25}$/.test(rawSpeaker)) {
           const fuzzy = fuzzyMatchKnownRole(rawSpeaker, structureInfo);
@@ -1240,6 +1256,9 @@
       const isAllCaps = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(rawSpeaker);
 
       if (structureInfo && structureInfo.hasExplicitPersonaeList && !isKnown) {
+        return null;
+      }
+      if (isKnown && structureInfo && structureInfo.displayMap && structureInfo.displayMap.has(canon) && !hasColon && !hasDir && !punct && /^[a-zà-ÿ]/.test(rawSpeaker)) {
         return null;
       }
       if (!hasColon && !hasDir && !isKnown && !(isAllCaps && structureInfo && structureInfo.strongRoles.has(formatted.toLowerCase()))) {
