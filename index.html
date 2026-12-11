@@ -978,11 +978,13 @@
     }
 
     function registerRoleEntry(rawEntry, aliasMap, displayMap, listedRoles) {
-      const entry = String(rawEntry || "")
+      const cleanedRaw = String(rawEntry || "")
         .replace(/\s*\([^)]*\)/g, "")
+        .replace(/\s+[–—-]\s+.+$/, "")
         .split(/,|\.\s+/)[0]
         .trim()
         .replace(/\.$/, "");
+      const entry = cleanedRaw;
       if (!entry || /^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(entry)) return;
       if (entry.length < 2 || entry.length > 32 || entry.split(/\s+/).length > 4) return;
 
@@ -1052,7 +1054,7 @@
           continue;
         }
         if (inList) {
-          if (/^\(|^\[|^\*|^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s) || s.length > 55) {
+          if (/^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s)) {
             if (displayMap.size > 0) break;
             continue;
           }
@@ -1060,7 +1062,14 @@
             if (displayMap.size > 0) break;
             continue;
           }
-          registerRoleEntry(s, aliasMap, displayMap, listedRoles);
+          const candMatch = s.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*\([^)]*\)|\s*[,–—:-]|$)/);
+          if (candMatch && candMatch[1].trim().length >= 2 && candMatch[1].trim().length <= 28) {
+            registerRoleEntry(candMatch[1].trim(), aliasMap, displayMap, listedRoles);
+          } else if (s.length <= 55 && !/^\(|^\[|^\*/.test(s)) {
+            registerRoleEntry(s, aliasMap, displayMap, listedRoles);
+          } else if (displayMap.size > 0 && /^\(|^\[|^\*/.test(s)) {
+            break;
+          }
         }
       }
 
@@ -1140,7 +1149,8 @@
       }
 
       if (sep === " ") {
-        if (!isKnownRole) return false;
+        const isAllCapsRole = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed);
+        if (!isKnownRole && !isAllCapsRole) return false;
         if (words.length === 1 && /^[a-zà-ÿ]/.test(trimmed)) {
           const canon = canonicalRoleKey(trimmed, structureInfo ? structureInfo.aliasMap : null);
           if (!canon || !(structureInfo && structureInfo.displayMap && structureInfo.displayMap.has(canon))) {
@@ -1215,6 +1225,17 @@
           if (fuzzy) {
             formatted = fuzzy;
             isKnown = true;
+          } else if (rawSpeaker.split(/\s+/).length <= 2) {
+            formatted = formatRoleName(rawSpeaker);
+            isKnown = true;
+            if (structureInfo && structureInfo.displayMap && !structureInfo.displayMap.has(canon)) {
+              structureInfo.displayMap.set(canon, formatted);
+            }
+            if (structureInfo && structureInfo.aliasMap) {
+              structureInfo.aliasMap.set(rawSpeaker.toLowerCase(), canon);
+            }
+            knownRolesLower.add(formatted.toLowerCase());
+            knownRolesLower.add(rawSpeaker.toLowerCase());
           }
         }
 
@@ -1397,10 +1418,12 @@
           if (i + 1 < lines.length) {
             const nextLine = lines[i + 1].trim();
             const isNextScene = Boolean(matchSceneHeading(nextLine));
-            const isNextSpeaker = Boolean(extractSpeakerOnlyLine(nextLine, knownRoles, structureInfo) || extractSpeakerPrefixFromLine(nextLine, knownRoles, structureInfo));
+            const firstWord = (nextLine.split(/\s+/)[0] || "").replace(/[:.,!?]+$/, "").toLowerCase();
+            const startsWithKnownWord = knownRoles.has(firstWord) || (structureInfo && structureInfo.aliasMap && structureInfo.aliasMap.has(firstWord));
+            const isNextSpeaker = startsWithKnownWord || Boolean(extractSpeakerOnlyLine(nextLine, knownRoles, structureInfo) || extractSpeakerPrefixFromLine(nextLine, knownRoles, structureInfo));
             const endsWithSentencePunct = /[.!?]$/.test(nextLine);
             const wordCount = nextLine.split(/\s+/).length;
-            if (!isNextScene && !isNextSpeaker && !endsWithSentencePunct && wordCount >= 1 && wordCount <= 7 && nextLine.length <= 55) {
+            if (!isNextScene && !isNextSpeaker && !endsWithSentencePunct && wordCount >= 1 && wordCount <= 5 && nextLine.length <= 35) {
               fullTitle = `${fullTitle}: ${nextLine.toUpperCase()}`;
               i += 1;
             }
