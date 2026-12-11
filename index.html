@@ -502,6 +502,10 @@
       recordingLineId: null,
       notes: {},
       editingNoteLineId: null,
+      editingLineId: null,
+      editingDraftText: "",
+      editingDraftRole: "",
+      editFeedbackMessage: "",
       tts: {
         supported: typeof window !== "undefined" && "speechSynthesis" in window,
         voices: [],
@@ -1680,6 +1684,9 @@
               <div class="flex items-start justify-between gap-2">
                 <p class="text-sm italic text-stone-600 dark:text-stone-400 leading-relaxed flex-1">${isSpeaking ? '<span class="inline-block w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400 mr-2 align-middle tts-speaking-dot"></span>' : ''}${hasAudio ? '<span class="inline-block text-[10px] not-italic font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 mr-1.5 align-middle">Audio</span>' : ''}${escapeHtml(line.tekst)}</p>
                 ${buildRoleAssignSelectHtml(line.id, "regie", "")}
+                <button onclick="event.stopPropagation(); openInlineEdit('${line.id}', event)" title="Regel bewerken of splitsen" class="opacity-70 group-hover:opacity-100 text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 p-1 rounded-lg transition-opacity shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
               <button onclick="event.stopPropagation(); toggleLineRecording('${line.id}')" title="${isRec ? 'Opname stoppen & opslaan' : 'Regel inspreken'}" class="${isRec ? 'opacity-100 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40' : 'opacity-70 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400'} p-1 rounded-lg transition-all shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
                 </button>
@@ -1692,6 +1699,7 @@
                 </button>
               </div>
               ${noteHtml}
+              ${buildInlineEditPanelHtml(line.id, "regie", "")}
             </div>
           `;
           return;
@@ -1737,6 +1745,9 @@
                 <p class="text-[15px] leading-relaxed ${textClass}">${displayText}</p>
               </div>
               ${buildRoleAssignSelectHtml(line.id, "dialoog", line.personage || "")}
+              <button onclick="event.stopPropagation(); openInlineEdit('${line.id}', event)" title="Regel bewerken of splitsen" class="opacity-70 group-hover:opacity-100 text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 p-1.5 rounded-lg transition-opacity shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </button>
               <button onclick="event.stopPropagation(); toggleLineRecording('${line.id}')" title="${isRec ? 'Opname stoppen & opslaan' : 'Regel inspreken'}" class="${isRec ? 'opacity-100 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40' : 'opacity-70 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400'} p-1.5 rounded-lg transition-all shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
               </button>
@@ -1749,6 +1760,7 @@
               </button>
             </div>
             ${noteHtml}
+            ${buildInlineEditPanelHtml(line.id, "dialoog", line.personage || "")}
           </div>
         `;
       });
@@ -1892,7 +1904,7 @@
     document.addEventListener("keydown", (e) => {
       const tag = document.activeElement?.tagName;
       const isEditable = document.activeElement?.isContentEditable;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isEditable) return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isEditable || state.editingLineId) return;
 
       if ((e.code === "Space" || e.key === " ") && state.tts.cueWaiting) {
         e.preventDefault();
@@ -1926,7 +1938,7 @@
     });
 
     document.addEventListener("click", (event) => {
-      if (!state.tts.cueWaiting) return;
+      if (!state.tts.cueWaiting || state.editingLineId) return;
 
       const interactiveTarget = event.target.closest(
         "button, a, input, select, textarea, label, [contenteditable='true']"
@@ -1935,6 +1947,234 @@
 
       resumeFromCue();
     });
+
+    
+    // =========================================================================
+    // 6B. INLINE BEWERKEN & SPLITSEN VAN REGELS IN HET LEESSCHERM
+    // =========================================================================
+    function parseLineId(lineId) {
+      const parts = String(lineId || "").split("-");
+      if (parts.length !== 2) return null;
+      const sIdx = parseInt(parts[0], 10);
+      const bIdx = parseInt(parts[1], 10);
+      if (Number.isNaN(sIdx) || Number.isNaN(bIdx)) return null;
+      const scene = state.script && state.script.scenes && state.script.scenes[sIdx];
+      if (!scene || !Array.isArray(scene.blokken) || !scene.blokken[bIdx]) return null;
+      return { sIdx, bIdx, scene, blok: scene.blokken[bIdx] };
+    }
+
+    function openInlineEdit(lineId, event) {
+      if (event) event.stopPropagation();
+      const info = parseLineId(lineId);
+      if (!info) return;
+
+      if (state.recordingLineId) {
+        stopLineRecording(false);
+      }
+      stopTtsPlayback();
+
+      state.editingLineId = lineId;
+      state.editingDraftText = info.blok.tekst || "";
+      state.editingDraftRole = info.blok.type === "regie" ? "__REGIE__" : (info.blok.personage || "ALL");
+      state.editFeedbackMessage = "";
+      state.activeLineId = lineId;
+
+      renderScript();
+      setTimeout(() => {
+        const input = document.getElementById(`inlineEditInput-${lineId}`);
+        if (input) {
+          input.focus();
+          const len = input.value.length;
+          input.setSelectionRange(len, len);
+        }
+      }, 20);
+    }
+
+    function cancelInlineEdit(event) {
+      if (event) event.stopPropagation();
+      state.editingLineId = null;
+      state.editingDraftText = "";
+      state.editingDraftRole = "";
+      state.editFeedbackMessage = "";
+      renderScript();
+    }
+
+    function updateInlineDraftText(val) {
+      state.editingDraftText = val;
+      if (state.editFeedbackMessage) {
+        state.editFeedbackMessage = "";
+      }
+    }
+
+    function updateInlineDraftRole(val) {
+      state.editingDraftRole = val;
+    }
+
+    function applyRoleToBlok(blok, roleValue) {
+      if (roleValue === "__REGIE__") {
+        blok.type = "regie";
+        delete blok.personage;
+      } else {
+        blok.type = "dialoog";
+        blok.personage = formatRoleName(roleValue);
+      }
+    }
+
+    function saveInlineEdit(lineId, event) {
+      if (event) event.stopPropagation();
+      const info = parseLineId(lineId);
+      if (!info) return;
+
+      const input = document.getElementById(`inlineEditInput-${lineId}`);
+      const roleSel = document.getElementById(`inlineEditRole-${lineId}`);
+      const nextText = (input ? input.value : state.editingDraftText).trim();
+      const nextRole = roleSel ? roleSel.value : state.editingDraftRole;
+
+      if (!nextText) {
+        state.editFeedbackMessage = "Vul eerst een tekst in (of klik op Annuleren).";
+        renderScript();
+        return;
+      }
+
+      info.blok.tekst = nextText;
+      if (nextRole && nextRole !== "ALL") {
+        applyRoleToBlok(info.blok, nextRole);
+      }
+
+      state.editingLineId = null;
+      state.editingDraftText = "";
+      state.editingDraftRole = "";
+      state.editFeedbackMessage = "";
+
+      populateRoles();
+      renderScript();
+    }
+
+    function splitInlineEditAtCursor(lineId, event) {
+      if (event) event.stopPropagation();
+      const info = parseLineId(lineId);
+      if (!info) return;
+
+      const input = document.getElementById(`inlineEditInput-${lineId}`);
+      const roleSel = document.getElementById(`inlineEditRole-${lineId}`);
+      const currentVal = input ? input.value : state.editingDraftText;
+      const currentRole = roleSel ? roleSel.value : state.editingDraftRole;
+
+      if (!input || document.activeElement !== input) {
+        state.editingDraftText = currentVal;
+        state.editingDraftRole = currentRole;
+        state.editFeedbackMessage = "Plaats eerst uw cursor in de tekst op het punt waar u wilt splitsen.";
+        renderScript();
+        setTimeout(() => {
+          const el = document.getElementById(`inlineEditInput-${lineId}`);
+          if (el) el.focus();
+        }, 20);
+        return;
+      }
+
+      const start = typeof input.selectionStart === "number" ? input.selectionStart : currentVal.length;
+      const end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+
+      const part1 = currentVal.slice(0, start).trim();
+      const part2 = currentVal.slice(end).trim();
+
+      if (!part1 || !part2) {
+        state.editingDraftText = currentVal;
+        state.editingDraftRole = currentRole;
+        state.editFeedbackMessage = "Zet uw cursor ergens tussen twee woorden zodat beide delen tekst bevatten.";
+        renderScript();
+        return;
+      }
+
+      const effectiveRole = (currentRole && currentRole !== "ALL")
+        ? currentRole
+        : (info.blok.type === "regie" ? "__REGIE__" : (info.blok.personage || "__REGIE__"));
+
+      info.blok.tekst = part1;
+      applyRoleToBlok(info.blok, effectiveRole);
+
+      const secondBlok = {
+        type: effectiveRole === "__REGIE__" ? "regie" : "dialoog",
+        tekst: part2
+      };
+      if (effectiveRole !== "__REGIE__") {
+        secondBlok.personage = formatRoleName(effectiveRole);
+      }
+
+      info.scene.blokken.splice(info.bIdx + 1, 0, secondBlok);
+
+      const newLineId = `${info.sIdx}-${info.bIdx + 1}`;
+      state.activeLineId = newLineId;
+      state.editingLineId = newLineId;
+      state.editingDraftText = part2;
+      state.editingDraftRole = effectiveRole;
+      state.editFeedbackMessage = "";
+
+      populateRoles();
+      renderScript();
+
+      setTimeout(() => {
+        const nextInput = document.getElementById(`inlineEditInput-${newLineId}`);
+        if (nextInput) {
+          nextInput.focus();
+          nextInput.setSelectionRange(0, 0);
+        }
+      }, 20);
+    }
+
+    function handleInlineEditKeydown(event, lineId) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelInlineEdit(event);
+      } else if ((event.key === "Enter" && (event.ctrlKey || event.metaKey)) || (event.key === "Enter" && event.shiftKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        saveInlineEdit(lineId, event);
+      }
+    }
+
+    function buildInlineEditPanelHtml(lineId, lineType, linePersonage) {
+      if (state.editingLineId !== lineId) return "";
+      const roles = getAllScriptRoles();
+      const curRole = state.editingDraftRole || (lineType === "regie" ? "__REGIE__" : (linePersonage || "__REGIE__"));
+      let roleOptions = `<option value="__REGIE__" ${curRole === "__REGIE__" ? "selected" : ""}>Regie</option>`;
+      roles.forEach(r => {
+        const sel = curRole !== "__REGIE__" && curRole.trim().toLowerCase() === r.trim().toLowerCase() ? "selected" : "";
+        roleOptions += `<option value="${escapeHtml(r)}" ${sel}>${escapeHtml(r)}</option>`;
+      });
+
+      const feedbackHtml = state.editFeedbackMessage
+        ? `<p class="text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-100/90 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-800 rounded-lg px-2.5 py-1.5">${escapeHtml(state.editFeedbackMessage)}</p>`
+        : "";
+
+      return `
+        <div onclick="event.stopPropagation()" class="mt-3 pt-3 border-t border-amber-300/70 dark:border-amber-700/60 space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="text-xs font-semibold text-stone-600 dark:text-stone-300 shrink-0">Rol:</label>
+            <select id="inlineEditRole-${lineId}" onchange="updateInlineDraftRole(this.value)" class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-100 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500">
+              ${roleOptions}
+            </select>
+            <span class="text-[11px] text-stone-500 dark:text-stone-400">Zet de cursor in de tekst en klik op <strong>Splitsen</strong> om in twee regels op te breken.</span>
+          </div>
+          <textarea id="inlineEditInput-${lineId}" rows="2" oninput="updateInlineDraftText(this.value)" onkeydown="handleInlineEditKeydown(event, '${lineId}')" class="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-sm text-stone-900 dark:text-stone-100 p-2.5 leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(state.editingDraftText)}</textarea>
+          ${feedbackHtml}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onclick="splitInlineEditAtCursor('${lineId}', event)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-300 dark:border-stone-600 transition-colors">
+              Splitsen op cursor
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="cancelInlineEdit(event)" class="px-3 py-1.5 rounded-lg text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-stone-800 transition-colors">
+                Annuleren (Esc)
+              </button>
+              <button type="button" onclick="saveInlineEdit('${lineId}', event)" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition-colors">
+                Opslaan
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     // =========================================================================
     // 7. IMPORT MODAL LOGICA
