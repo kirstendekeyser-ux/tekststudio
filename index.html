@@ -986,6 +986,12 @@
               aliasMap.set(`mevrouw ${sub}`, canon);
               aliasMap.set(`mevrouw van ${sub}`, canon);
             }
+
+            const mArt = entry.match(/^(?:the|de|het)\s+(.+)$/i);
+            if (mArt && mArt[1].trim().length >= 2) {
+              const sub = mArt[1].trim().toLowerCase();
+              aliasMap.set(sub, canon);
+            }
           }
         }
       }
