@@ -894,11 +894,44 @@
       };
     }
 
+    function levenshteinDistance(a, b) {
+      const m = a.length, n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return dp[m][n];
+    }
+
+    function fuzzyMatchKnownRole(rawSpeaker, structureInfo) {
+      if (!structureInfo || !structureInfo.displayMap || structureInfo.displayMap.size === 0) return null;
+      const clean = String(rawSpeaker || "").trim().toLowerCase();
+      if (!clean || clean.length < 3) return null;
+      let bestKey = null;
+      let bestDist = Infinity;
+      for (const [canonKey, disp] of structureInfo.displayMap.entries()) {
+        const dist = levenshteinDistance(clean, canonKey);
+        const maxAllowed = canonKey.length >= 6 ? 2 : 1;
+        if (dist <= maxAllowed && dist < bestDist) {
+          bestDist = dist;
+          bestKey = disp;
+        }
+      }
+      return bestKey;
+    }
+
     function isValidSpeakerCandidate(rawName, structureInfo = null) {
       const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
       if (!trimmed || trimmed.length > 28) return false;
       if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(trimmed)) return false;
-      if (!/^(?:(?:mevr\.?|mevrouw(?:\s+van)?|meneer|mijnheer|dhr\.?)\s+)?[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*|\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(trimmed)) {
+      if (!/^(?:(?:mevr\.?|mevrouw(?:\s+van)?|meneer|mijnheer|dhr\.?)\s+)?[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*|\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\-]*){0,2}$/.test(trimmed)) {
         return false;
       }
 
@@ -996,6 +1029,46 @@
         }
       }
 
+      // Fallback: als er geen kopje 'Personages'/'Rolverdeling' is, zoek een ALL-CAPS rolverdelingsblok aan het begin (vóór de eerste scènekop)
+      if (listedRoles.length < 2) {
+        const capsBlock = [];
+        for (let i = 0; i < Math.min(lines.length, 45); i++) {
+          const s = String(lines[i] || "").trim();
+          if (!s) continue;
+          if (/^\d{1,2}\.?\s+[A-ZÀ-ÿ]/.test(s) || /^(?:act|scene|sc[eè]ne|akte|bedrijf)\b/i.test(s)) {
+            if (capsBlock.length >= 3) break;
+            capsBlock.length = 0;
+            continue;
+          }
+          // Herken bijv. "POLITICA", "AGENT 1", of "MEISJE (bijna) 16, praat..."
+          const mCaps = s.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+(?:[A-ZÀ-ÿ'\-]{1,15}|\d{1,2})){0,2})(?:\s*\(.*)?$/);
+          if (mCaps) {
+            const cand = mCaps[1].trim();
+            if (!/^\d+$/.test(cand) && cand.length >= 2 && cand.length <= 25) {
+              capsBlock.push(cand);
+              continue;
+            }
+          }
+          if (capsBlock.length >= 3) break;
+        }
+        if (capsBlock.length >= 4) {
+          for (const entry of capsBlock) {
+            const canon = canonicalRoleKey(entry);
+            if (!canon) continue;
+            const disp = formatRoleName(entry);
+            displayMap.set(canon, disp);
+            listedRoles.push(disp);
+            aliasMap.set(entry.toLowerCase(), canon);
+            aliasMap.set(disp.toLowerCase(), canon);
+            aliasMap.set(canon, canon);
+            // Veelvoorkomende verkorting: PSYCHOLOOG -> PSYCH
+            if (canon === "psycholoog") {
+              aliasMap.set("psych", canon);
+            }
+          }
+        }
+      }
+
       const hasExplicitList = listedRoles.length >= 2;
       if (!hasExplicitList && !aliasMap.has("zoon")) {
         aliasMap.set("zoon", "zoon");
@@ -1059,7 +1132,7 @@
 
     function extractSpeakerPrefixFromLine(line, knownRolesLower, structureInfo = null) {
       const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
-      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}){0,2}";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\\-]{0,20}){0,2}";
 
       const withPunctMatch = line.match(
         new RegExp(`^(${honorificName}|${generalName})(?:\\s*(\\*[^*\\n]+\\*|\\([^()\\n]+\\)|\\[[^\\[\\]\\n]+\\]))?\\s*([:.])\\s+(.+)$`)
@@ -1109,8 +1182,16 @@
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
         if (!canon) return null;
 
-        const formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
-        const isKnown = knownRolesLower.has(formatted.toLowerCase()) || Boolean(structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon));
+        let formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
+        let isKnown = knownRolesLower.has(formatted.toLowerCase()) || Boolean(structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon));
+
+        if (!isKnown && /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-\s]{1,25}$/.test(rawSpeaker)) {
+          const fuzzy = fuzzyMatchKnownRole(rawSpeaker, structureInfo);
+          if (fuzzy) {
+            formatted = fuzzy;
+            isKnown = true;
+          }
+        }
 
         if (!isStrongRoleContext(rawSpeaker, rest, " ", isKnown, structureInfo)) {
           return null;
@@ -1168,6 +1249,11 @@
     }
 
     function matchSceneHeading(line) {
+      const numHeadingMatch = line.match(/^(\d{1,2})\.?\s+([A-ZÀ-ÿ0-9][A-ZÀ-ÿ0-9\s\-–—():'’",ΆΛΦΆΒΗΤΟΣ]+)$/);
+      if (numHeadingMatch && !/[a-zà-ÿ]{2,}/.test(numHeadingMatch[2])) {
+        return { title: `${numHeadingMatch[1]}. ${numHeadingMatch[2].trim()}`, isPart: false };
+      }
+
       const classicMatch = line.match(/^(act\s+[ivxlcdm0-9]+|sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i);
       if (classicMatch) {
         const label = classicMatch[1].toUpperCase();
