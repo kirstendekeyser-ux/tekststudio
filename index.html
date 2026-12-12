@@ -978,15 +978,15 @@
     }
 
     function registerRoleEntry(rawEntry, aliasMap, displayMap, listedRoles) {
-      const cleanedRaw = String(rawEntry || "")
+      const entry = String(rawEntry || "")
         .replace(/\s*\([^)]*\)/g, "")
         .replace(/\s+[–—-]\s+.+$/, "")
         .split(/,|\.\s+/)[0]
         .trim()
         .replace(/\.$/, "");
-      const entry = cleanedRaw;
       if (!entry || /^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(entry)) return;
-      if (entry.length < 2 || entry.length > 32 || entry.split(/\s+/).length > 4) return;
+      if (entry.length < 2 || entry.length > 28 || entry.split(/\s+/).length > 3) return;
+      if (/[!?;…]/.test(entry)) return;
 
       const canon = canonicalRoleKey(entry);
       if (!canon) return;
@@ -999,6 +999,10 @@
       aliasMap.set(entry.toLowerCase(), canon);
       aliasMap.set(disp.toLowerCase(), canon);
       aliasMap.set(canon, canon);
+      if (canon === "psycholoog" || canon === "psych") {
+        aliasMap.set("psych", "psycholoog");
+        aliasMap.set("psycholoog", "psycholoog");
+      }
 
       // Als een rolnaam >= 6 letters is (bijv. PSYCHOLOOG), koppel ook een eenduidige afkorting/stam van >= 4 letters (bijv. PSYCH)
       if (canon.length >= 6 && !canon.includes(" ")) {
@@ -1054,7 +1058,7 @@
           continue;
         }
         if (inList) {
-          if (/^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s)) {
+          if (/^\(|^\[|^\*|^act\b|^scene\b|^sc[eè]ne\b|^akte\b/i.test(s)) {
             if (displayMap.size > 0) break;
             continue;
           }
@@ -1062,12 +1066,12 @@
             if (displayMap.size > 0) break;
             continue;
           }
-          const candMatch = s.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*\([^)]*\)|\s*[,–—:-]|$)/);
-          if (candMatch && candMatch[1].trim().length >= 2 && candMatch[1].trim().length <= 28) {
-            registerRoleEntry(candMatch[1].trim(), aliasMap, displayMap, listedRoles);
-          } else if (s.length <= 55 && !/^\(|^\[|^\*/.test(s)) {
+          const rolePrefixMatch = s.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*\([^)]*\)|\s+[–—-]\s+|,)/);
+          if (rolePrefixMatch && rolePrefixMatch[1].trim().length >= 2) {
+            registerRoleEntry(rolePrefixMatch[1].trim(), aliasMap, displayMap, listedRoles);
+          } else if (s.length <= 28) {
             registerRoleEntry(s, aliasMap, displayMap, listedRoles);
-          } else if (displayMap.size > 0 && /^\(|^\[|^\*/.test(s)) {
+          } else if (displayMap.size > 0) {
             break;
           }
         }
@@ -1149,8 +1153,8 @@
       }
 
       if (sep === " ") {
-        const isAllCapsRole = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed);
-        if (!isKnownRole && !isAllCapsRole) return false;
+        const isAllCapsShort = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed);
+        if (!isKnownRole && !isAllCapsShort) return false;
         if (words.length === 1 && /^[a-zà-ÿ]/.test(trimmed)) {
           const canon = canonicalRoleKey(trimmed, structureInfo ? structureInfo.aliasMap : null);
           if (!canon || !(structureInfo && structureInfo.displayMap && structureInfo.displayMap.has(canon))) {
@@ -1225,17 +1229,6 @@
           if (fuzzy) {
             formatted = fuzzy;
             isKnown = true;
-          } else if (rawSpeaker.split(/\s+/).length <= 2) {
-            formatted = formatRoleName(rawSpeaker);
-            isKnown = true;
-            if (structureInfo && structureInfo.displayMap && !structureInfo.displayMap.has(canon)) {
-              structureInfo.displayMap.set(canon, formatted);
-            }
-            if (structureInfo && structureInfo.aliasMap) {
-              structureInfo.aliasMap.set(rawSpeaker.toLowerCase(), canon);
-            }
-            knownRolesLower.add(formatted.toLowerCase());
-            knownRolesLower.add(rawSpeaker.toLowerCase());
           }
         }
 
@@ -1418,9 +1411,9 @@
           if (i + 1 < lines.length) {
             const nextLine = lines[i + 1].trim();
             const isNextScene = Boolean(matchSceneHeading(nextLine));
-            const firstWord = (nextLine.split(/\s+/)[0] || "").replace(/[:.,!?]+$/, "").toLowerCase();
-            const startsWithKnownWord = knownRoles.has(firstWord) || (structureInfo && structureInfo.aliasMap && structureInfo.aliasMap.has(firstWord));
-            const isNextSpeaker = startsWithKnownWord || Boolean(extractSpeakerOnlyLine(nextLine, knownRoles, structureInfo) || extractSpeakerPrefixFromLine(nextLine, knownRoles, structureInfo));
+            const firstTok = (nextLine.split(/\s+/)[0] || "").replace(/[:.,!?]+$/, "").toLowerCase();
+            const isKnownPrefix = knownRoles.has(firstTok) || Boolean(structureInfo && structureInfo.aliasMap && structureInfo.aliasMap.has(firstTok));
+            const isNextSpeaker = isKnownPrefix || Boolean(extractSpeakerOnlyLine(nextLine, knownRoles, structureInfo) || extractSpeakerPrefixFromLine(nextLine, knownRoles, structureInfo));
             const endsWithSentencePunct = /[.!?]$/.test(nextLine);
             const wordCount = nextLine.split(/\s+/).length;
             if (!isNextScene && !isNextSpeaker && !endsWithSentencePunct && wordCount >= 1 && wordCount <= 5 && nextLine.length <= 35) {
