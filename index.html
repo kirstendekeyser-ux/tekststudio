@@ -829,7 +829,7 @@
       const n = String(name || "").trim().toLowerCase();
       if (!n) return false;
       const numWord = "(?:nul|een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien|zestien|zeventien|achttien|negentien|twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|honderd|eerste|tweede|derde|vierde|vijfde|zesde|zevende|achtste|negende|tiende|elfde|twaalfde)";
-      return new RegExp(`^${numWord}(?:[\s\-]+${numWord}){0,2}$`, "i").test(n);
+      return new RegExp(`^${numWord}(?:[\\s\\-]+${numWord}){0,2}$`, "i").test(n);
     }
 
     // Structurele & statistische analyse van het document zelf (taal- en woordlijstonafhankelijk)
@@ -2126,20 +2126,10 @@
       const currentVal = input ? input.value : state.editingDraftText;
       const currentRole = roleSel ? roleSel.value : state.editingDraftRole;
 
-      if (!input || document.activeElement !== input) {
-        state.editingDraftText = currentVal;
-        state.editingDraftRole = currentRole;
-        state.editFeedbackMessage = "Plaats eerst uw cursor in de tekst op het punt waar u wilt splitsen.";
-        renderScript();
-        setTimeout(() => {
-          const el = document.getElementById(`inlineEditInput-${lineId}`);
-          if (el) el.focus();
-        }, 20);
-        return;
-      }
-
-      const start = typeof input.selectionStart === "number" ? input.selectionStart : currentVal.length;
-      const end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+      const rawStart = input && typeof input.selectionStart === "number" ? input.selectionStart : currentVal.length;
+      const rawEnd = input && typeof input.selectionEnd === "number" ? input.selectionEnd : rawStart;
+      const start = Math.min(rawStart, rawEnd);
+      const end = Math.max(rawStart, rawEnd);
 
       const part1 = currentVal.slice(0, start).trim();
       const part2 = currentVal.slice(end).trim();
@@ -2149,6 +2139,10 @@
         state.editingDraftRole = currentRole;
         state.editFeedbackMessage = "Zet uw cursor ergens tussen twee woorden zodat beide delen tekst bevatten.";
         renderScript();
+        setTimeout(() => {
+          const el = document.getElementById(`inlineEditInput-${lineId}`);
+          if (el) el.focus();
+        }, 20);
         return;
       }
 
@@ -2226,7 +2220,7 @@
           <textarea id="inlineEditInput-${lineId}" rows="2" oninput="updateInlineDraftText(this.value)" onkeydown="handleInlineEditKeydown(event, '${lineId}')" class="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-sm text-stone-900 dark:text-stone-100 p-2.5 leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500">${escapeHtml(state.editingDraftText)}</textarea>
           ${feedbackHtml}
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onclick="splitInlineEditAtCursor('${lineId}', event)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-300 dark:border-stone-600 transition-colors">
+            <button type="button" onmousedown="event.preventDefault()" onclick="splitInlineEditAtCursor('${lineId}', event)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-300 dark:border-stone-600 transition-colors">
               Splitsen op cursor
             </button>
             <div class="flex items-center gap-2">
