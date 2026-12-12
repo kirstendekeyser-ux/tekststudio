@@ -1,4 +1,4 @@
-const CACHE_NAME = "tekststudio-v4";
+const CACHE_NAME = "tekststudio-v5";
 
 const PDFJS_VERSION = "3.11.174";
 const PDFJS_MAIN = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`;
