@@ -29,7 +29,6 @@
     };
   </script>
   <style>
-    /* Subtiele custom scrollbar voor een rustige desktop-uitstraling */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -61,12 +60,9 @@
 <body class="bg-[#faf8f5] text-stone-800 dark:bg-[#161514] dark:text-stone-200 font-sans antialiased transition-colors duration-200 selection:bg-amber-200 selection:text-stone-900 dark:selection:bg-amber-800 dark:selection:text-stone-100">
 
   <div class="flex h-screen overflow-hidden">
-    <!-- Mobiele overlay voor zijbalk -->
     <div id="sidebarOverlay" class="fixed inset-0 bg-black/40 z-20 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
 
-    <!-- ZIJBALKEN (LINKS) -->
     <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-30 w-80 bg-[#f3efe9] dark:bg-[#1e1c1a] border-r border-stone-200 dark:border-stone-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out">
-      <!-- App Header -->
       <div class="p-5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-amber-600 dark:bg-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-sm">
@@ -82,10 +78,7 @@
         </button>
       </div>
 
-      <!-- Zijbalk Inhoud (Scrollbaar) -->
       <div class="flex-1 overflow-y-auto p-4 space-y-6">
-
-        <!-- 1. Scriptkeuze / Import -->
         <section>
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Script</h2>
@@ -102,7 +95,6 @@
           </div>
         </section>
 
-        <!-- 2. Mijn rol -->
         <section>
           <label for="roleSelect" class="block text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">Mijn rol</label>
           <select id="roleSelect" onchange="setRole(this.value)" class="w-full rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-shadow">
@@ -110,7 +102,6 @@
           </select>
         </section>
 
-        <!-- 3. Weergave-instellingen -->
         <section class="space-y-3">
           <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Studiemodus</h2>
           <div class="grid grid-cols-1 gap-1.5" id="studyModeGroup">
@@ -129,7 +120,6 @@
           </div>
 
           <div class="pt-2 space-y-2.5">
-            <!-- Schakelaar: Toon regieaanwijzingen -->
             <label class="flex items-center justify-between cursor-pointer select-none py-1">
               <span class="text-sm font-medium">Toon regieaanwijzingen</span>
               <div class="relative">
@@ -139,7 +129,6 @@
               </div>
             </label>
 
-            <!-- Schakelaar: Donker thema -->
             <label class="flex items-center justify-between cursor-pointer select-none py-1">
               <span class="text-sm font-medium">Donker thema</span>
               <div class="relative">
@@ -151,15 +140,11 @@
           </div>
         </section>
 
-        <!-- 4. Scène-overzicht -->
         <section>
           <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">Scènes</h2>
-          <div id="sceneList" class="space-y-1">
-            <!-- Wordt dynamisch gevuld -->
-          </div>
+          <div id="sceneList" class="space-y-1"></div>
         </section>
 
-        <!-- 5. Stemmen & TTS -->
         <section class="pt-2 border-t border-stone-200 dark:border-stone-800">
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Stemmen &amp; TTS</h2>
@@ -172,7 +157,6 @@
               Klaar voor voorlezen
             </div>
 
-            <!-- Afspelen / Pauzeren / Stap / Stop -->
             <div class="grid grid-cols-2 gap-1.5">
               <button id="ttsPlayPauseBtn" onclick="toggleTtsPlayback()" class="py-2 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shadow-2xs">
                 <svg id="ttsPlayIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -190,7 +174,6 @@
               <span>Spreek huidige / volgende cue</span>
             </button>
 
-            <!-- Toggles: Regie voorlezen & Eigen rol cue-oefening -->
             <div class="pt-1 space-y-1.5 border-t border-stone-200/70 dark:border-stone-800/70">
               <label class="flex items-center justify-between cursor-pointer select-none py-0.5">
                 <span class="text-xs font-medium">Regie voorlezen</span>
@@ -218,7 +201,6 @@
           </div>
         </section>
 
-        <!-- 6. Audio-bundel (Export / Import) -->
         <section class="pt-2 border-t border-stone-200 dark:border-stone-800">
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Audio-bundel</h2>
@@ -239,13 +221,10 @@
             </p>
           </div>
         </section>
-
       </div>
     </aside>
 
-    <!-- HOOFDSCHERM (RECHTS) -->
     <main class="flex-1 flex flex-col min-w-0 h-full relative">
-      <!-- Bovenbalk -->
       <header class="h-16 px-4 sm:px-8 border-b border-stone-200 dark:border-stone-800 bg-[#faf8f5]/90 dark:bg-[#161514]/90 backdrop-blur-sm flex items-center justify-between gap-4 shrink-0">
         <div class="flex items-center gap-3 min-w-0">
           <button class="lg:hidden p-2 -ml-2 rounded-lg text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800" onclick="toggleSidebar(true)" aria-label="Open menu">
@@ -268,7 +247,6 @@
         </div>
       </header>
 
-      <!-- Cue-oefening wachtbalk (zichtbaar wanneer het script wacht op de speler) -->
       <div id="cuePromptBanner" class="hidden px-4 sm:px-8 py-3 bg-amber-100/95 dark:bg-amber-950/85 border-b border-amber-300 dark:border-amber-800/80 text-amber-950 dark:text-amber-100 shrink-0">
         <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
@@ -281,14 +259,10 @@
         </div>
       </div>
 
-      <!-- Scriptweergave -->
       <div id="scriptContainer" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
-        <div id="scriptContent" class="max-w-3xl mx-auto space-y-3 pb-16">
-          <!-- Regels / blokken worden hier gerenderd -->
-        </div>
+        <div id="scriptContent" class="max-w-3xl mx-auto space-y-3 pb-16"></div>
       </div>
 
-      <!-- Compacte sneltoetsen-balk onderaan -->
       <footer class="px-4 sm:px-8 py-2.5 border-t border-stone-200 dark:border-stone-800 bg-[#f3efe9]/90 dark:bg-[#1e1c1a]/90 text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span><kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">↑</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 font-mono text-[11px]">↓</kbd> Vorige/Volgende regel</span>
@@ -376,7 +350,6 @@
       <div class="p-6 space-y-5 overflow-y-auto">
         <div id="ttsModalNotice" class="text-xs rounded-xl p-3 border border-stone-200 dark:border-stone-800 bg-white/80 dark:bg-stone-900/60 text-stone-600 dark:text-stone-300"></div>
 
-        <!-- Globale standaardwaarden & knoppen -->
         <div class="bg-white/70 dark:bg-stone-900/50 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Globale standaard</span>
@@ -412,12 +385,9 @@
           </div>
         </div>
 
-        <!-- Lijst met rollen + Regie -->
         <div>
           <h4 class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2.5">Personages &amp; Regie</h4>
-          <div id="roleTtsList" class="space-y-2.5">
-            <!-- Dynamisch gevuld -->
-          </div>
+          <div id="roleTtsList" class="space-y-2.5"></div>
         </div>
       </div>
 
@@ -428,9 +398,6 @@
   </div>
 
   <script>
-    // =========================================================================
-    // 1. STANDAARDSCRIPT (ROMEO EN JULIA A2)
-    // =========================================================================
     const DEFAULT_SCRIPT = {
       titel: "Romeo en Julia (A2)",
       scenes: [
@@ -484,16 +451,13 @@
       ]
     };
 
-    // =========================================================================
-    // 2. APPLICATIE-STATE & VOORKEUREN
-    // =========================================================================
     const DEFAULT_ROLE_TTS = { voiceURI: "", rate: 1.0, pitch: 1.0 };
 
     const state = {
       script: DEFAULT_SCRIPT,
       selectedRole: "ALL",
       selectedSceneIndex: -1,
-      studyMode: "read", // 'read' | 'cue' | 'first-letter'
+      studyMode: "read",
       showDirections: true,
       darkTheme: false,
       activeLineId: null,
@@ -637,6 +601,7 @@
         const prevIsHeading = headingRe.test(prev);
         const curIsHeading = headingRe.test(line);
         const curIsSpeakerOnly = standaloneSpeakerRe.test(line) && !/[.!?]$/.test(line);
+        const curIsPureNumber = /^\d{1,3}$/.test(line);
 
         const prevOpenParens = (prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length;
         const prevOpenBrackets = (prev.match(/\[/g) || []).length > (prev.match(/\]/g) || []).length;
@@ -657,6 +622,7 @@
           !prevIsHeading &&
           !curIsHeading &&
           !curIsSpeakerOnly &&
+          !curIsPureNumber &&
           !curStartsWithKnownSpeaker &&
           (
             prevOpenParens ||
@@ -808,14 +774,11 @@
       const n = String(name || "").trim().toLowerCase();
       if (!n) return false;
       const numWord = "(?:nul|een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien|zestien|zeventien|achttien|negentien|twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|honderd|eerste|tweede|derde|vierde|vijfde|zesde|zevende|achtste|negende|tiende|elfde|twaalfde)";
-      return new RegExp(`^${numWord}(?:[\s\-]+${numWord}){0,2}$`, "i").test(n);
+      return new RegExp(`^${numWord}(?:[\\s\\-]+${numWord}){0,2}$`, "i").test(n);
     }
 
-    // Structurele & statistische analyse van het document zelf (taal- en woordlijstonafhankelijk)
     function analyzeScriptStructure(lines) {
       const totalLines = Math.max(1, lines.length);
-
-      // Tel voorkomens van exacte/genormaliseerde korte labels op sprekerspositie
       const labelStats = new Map();
 
       const recordCandidate = (raw, kind, lineIdx) => {
@@ -823,14 +786,12 @@
         if (!clean || clean.length > 26) return;
         const words = clean.split(/\s+/);
         if (words.length > 3) return;
-        // Geen cijfers of zinsleestekens in een rolnaam
-        if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2}$/.test(clean)) return;
+        if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*){0,2}$/.test(clean)) return;
         if (/[!?,;…]/.test(clean)) return;
-        // Woorden met zins-eindpunten of lange zinsdelen uitsluiten
         if (clean.split(/\s+/).some(w => w.length > 18)) return;
 
         const key = formatRoleName(clean).toLowerCase();
-        const isAllCaps = /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(clean);
+        const isAllCaps = /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20})?$/.test(clean);
         const entry = labelStats.get(key) || {
           key,
           display: formatRoleName(clean),
@@ -862,35 +823,30 @@
         const l = lines[i];
         const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : "";
 
-        // 1. Label gevolgd door ':' en tekst op dezelfde regel
-        const colonMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:\s+\S+/);
+        const colonMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*){0,2})(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:\s+\S+/);
         if (colonMatch) {
           recordCandidate(colonMatch[1], "colon", i);
           continue;
         }
 
-        // 2. Losse ALL-CAPS regel (met optionele regie of ':') gevolgd door inhoud op volgende regel
-        const capsMatch = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?)(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:?$/);
-        if (capsMatch && nextLine && !/^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?\s*:?$/.test(nextLine)) {
+        const capsMatch = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20})?)(?:\s*(?:\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*:?$/);
+        if (capsMatch && nextLine && !/^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20})?\s*:?$/.test(nextLine)) {
           recordCandidate(capsMatch[1], "caps", i);
           continue;
         }
 
-        // 3. Label gevolgd door '.' en een vervolgzin
-        const periodMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})\.\s+[A-Za-zÀ-ÿ"“'\(]/);
+        const periodMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*){0,2})\.\s+[A-Za-zÀ-ÿ"“'\(]/);
         if (periodMatch) {
           recordCandidate(periodMatch[1], "period", i);
           continue;
         }
 
-        // 4. ALL-CAPS kort label gevolgd door spatie en tekst met hoofdletter (bijv. "MEISJE Tien dingen...")
-        const capsPrefixMatch = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?)\s+([A-ZÀ-ÿ"“'\(].+)$/);
+        const capsPrefixMatch = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20})?)\s+([A-ZÀ-ÿ"“'\(].+)$/);
         if (capsPrefixMatch && !matchSceneHeading(l) && !isNumberWordName(capsPrefixMatch[1])) {
           recordCandidate(capsPrefixMatch[1], "capsPrefix", i);
         }
       }
 
-      // Detecteer structurele rol- en sectiepatronen op basis van herhaling & positie in het document
       const structuralRoles = new Set();
       const strongRoles = new Set();
 
@@ -903,7 +859,6 @@
         const isSingleExplicitColon = stat.colonCount >= 1 && stat.standaloneCapsCount === 0 && stat.wordCount <= 2 && !stat.hasLowerStart;
         const isCapsPrefixRole = stat.capsPrefixCount >= 1 && stat.wordCount <= 2 && !stat.hasLowerStart;
 
-        // Als een ALL-CAPS label alleen 1x voorkomt als losse kop zonder ':', is het vaker een kop/titel dan een rol
         if (stat.standaloneCapsCount === 1 && stat.colonCount === 0 && stat.periodCount === 0 && stat.capsPrefixCount === 0) {
           continue;
         }
@@ -958,8 +913,9 @@
     function isValidSpeakerCandidate(rawName, structureInfo = null) {
       const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
       if (!trimmed || trimmed.length > 28) return false;
+      if (/^\d+$/.test(trimmed)) return false;
       if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(trimmed)) return false;
-      if (!/^(?:(?:mevr\.?|mevrouw(?:\s+van)?|meneer|mijnheer|dhr\.?)\s+)?[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*|\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\-]*){0,2}$/.test(trimmed)) {
+      if (!/^(?:(?:mevr\.?|mevrouw(?:\s+van)?|meneer|mijnheer|dhr\.?)\s+)?[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*(?:\s+(?:van|der|den|ten|v\.)\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*|\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\-]*){0,2}$/.test(trimmed)) {
         return false;
       }
 
@@ -1057,7 +1013,6 @@
         }
       }
 
-      // Fallback: als er geen kopje 'Personages'/'Rolverdeling' is, zoek een ALL-CAPS rolverdelingsblok aan het begin (vóór de eerste scènekop)
       if (listedRoles.length < 2) {
         const capsBlock = [];
         for (let i = 0; i < Math.min(lines.length, 45); i++) {
@@ -1068,7 +1023,7 @@
             capsBlock.length = 0;
             continue;
           }
-          const mCaps = s.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+(?:[A-ZÀ-ÿ'\-]{1,15}|\d{1,2})){0,2})(?:\s*\(.*)?$/);
+          const mCaps = s.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+(?:[A-ZÀ-ÿ0-9'\-]{1,15})){0,2})(?:\s*\(.*)?$/);
           if (mCaps) {
             const cand = mCaps[1].trim();
             if (!/^\d+$/.test(cand) && cand.length >= 2 && cand.length <= 25) {
@@ -1135,7 +1090,7 @@
       }
 
       if (sep === ".") {
-        const isAllCapsShort = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,18}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,18})?$/.test(trimmed);
+        const isAllCapsShort = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,18}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,18})?$/.test(trimmed);
         if (!isKnownRole && !isAllCapsShort) {
           return false;
         }
@@ -1144,9 +1099,9 @@
 
       if (sep === " ") {
         const isAllCapsDialogueStart =
-          words.length <= 2 &&
-          /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed) &&
-          /^[A-ZÀ-ÿ"“'\(]/.test(String(rest || "").trim());
+          words.length <= 3 &&
+          /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+[A-ZÀ-ÿ0-9'\-]{1,20}){0,2}$/.test(trimmed) &&
+          /^[A-Za-zÀ-ÿ"“'\(\[]/.test(String(rest || "").trim());
 
         if (!isKnownRole && !isAllCapsDialogueStart) return false;
         if (words.length === 1 && /^[a-zà-ÿ]/.test(trimmed)) {
@@ -1162,8 +1117,10 @@
     }
 
     function extractSpeakerPrefixFromLine(line, knownRolesLower, structureInfo = null) {
+      if (/^\d{1,3}$/.test(String(line || "").trim())) return null;
+
       const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
-      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\\-]{0,20}){0,2}";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\\-]{0,20}){0,2}";
 
       const withPunctMatch = line.match(
         new RegExp(`^(${honorificName}|${generalName})(?:\\s*(\\*[^*\\n]+\\*|\\([^()\\n]+\\)|\\[[^\\[\\]\\n]+\\]))?\\s*([:.])\\s+(.+)$`)
@@ -1175,7 +1132,7 @@
         const sep = withPunctMatch[3];
         const rest = (withPunctMatch[4] || "").trim();
 
-        if (!rest) return null;
+        if (!rest || /^\d{1,3}$/.test(rest)) return null;
         if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
         if (/^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(rest)) return null;
 
@@ -1217,7 +1174,7 @@
       if (withSpaceMatch) {
         const rawSpeaker = withSpaceMatch[1].trim();
         const rest = (withSpaceMatch[2] || "").trim();
-        if (!rest) return null;
+        if (!rest || /^\d{1,3}$/.test(rest)) return null;
         if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
 
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
@@ -1259,8 +1216,10 @@
     }
 
     function extractSpeakerOnlyLine(line, knownRolesLower = new Set(), structureInfo = null) {
+      if (/^\d{1,3}$/.test(String(line || "").trim())) return null;
+
       const m = line.match(
-        /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])?\s*$/
+        /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\-]*){0,2})(?:\s*(\*[^*\n]+\*|\([^()\n]+\)|\[[^\[\]\n]+\]))?\s*([:.])?\s*$/
       );
       if (!m) return null;
       const rawSpeaker = (m[1] || "").trim();
@@ -1277,7 +1236,7 @@
       const isKnown = knownRolesLower && (knownRolesLower.has(formatted.toLowerCase()) || (canon && structureInfo && structureInfo.knownCanon && structureInfo.knownCanon.has(canon)));
       const hasColon = punct === ":";
       const hasDir = Boolean(dirRaw);
-      const isAllCaps = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(rawSpeaker);
+      const isAllCaps = words.length <= 3 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]{1,20}(?:\s+[A-ZÀ-ÿ0-9'\-]{1,20}){0,2}$/.test(rawSpeaker);
 
       if (structureInfo && structureInfo.hasExplicitPersonaeList && !isKnown) {
         return null;
@@ -1298,12 +1257,15 @@
     }
 
     function matchSceneHeading(line) {
-      const numHeadingMatch = line.match(/^(\d{1,2})\.?\s+([A-ZÀ-ÿ0-9][A-ZÀ-ÿ0-9\s\-–—():'’",ΆΛΦΆΒΗΤΟΣ]+)$/);
+      const trimmed = String(line || "").trim();
+      if (/^\d{1,3}$/.test(trimmed)) return null;
+
+      const numHeadingMatch = trimmed.match(/^(\d{1,2})\.?\s+([A-ZÀ-ÿ0-9][A-ZÀ-ÿ0-9\s\-–—():'’",ΆΛΦΆΒΗΤΟΣ]+)$/);
       if (numHeadingMatch && !/[a-zà-ÿ]{2,}/.test(numHeadingMatch[2])) {
         return { title: `${numHeadingMatch[1]}. ${numHeadingMatch[2].trim()}`, isPart: false };
       }
 
-      const classicMatch = line.match(/^(act\s+[ivxlcdm0-9]+|sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i);
+      const classicMatch = trimmed.match(/^(act\s+[ivxlcdm0-9]+|sc[eè]ne|akte|bedrijf)\b\s*:?\s*(.*)$/i);
       if (classicMatch) {
         const label = classicMatch[1].toUpperCase();
         const rest = (classicMatch[2] || "").trim();
@@ -1311,14 +1273,14 @@
       }
 
       const dutchNumWords = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|dertien|veertien|vijftien)";
-      const partMatch = line.match(new RegExp(`^(${dutchNumWords})\\s*:\\s*(.+)$`, "i"));
+      const partMatch = trimmed.match(new RegExp(`^(${dutchNumWords})\\s*:\\s*(.+)$`, "i"));
       if (partMatch) {
         const num = partMatch[1].toUpperCase();
         const rest = partMatch[2].trim();
         return { title: `DEEL ${num}: ${rest.toUpperCase()}`, isPart: true };
       }
 
-      const sceneWordMatch = line.match(new RegExp(`^(${dutchNumWords})\\s+(${dutchNumWords}|slot|einde)(?:\\s*:\\s*(.*))?$`, "i"));
+      const sceneWordMatch = trimmed.match(new RegExp(`^(${dutchNumWords})\\s+(${dutchNumWords}|slot|einde)(?:\\s*:\\s*(.*))?$`, "i"));
       if (sceneWordMatch) {
         const p1 = sceneWordMatch[1].toUpperCase();
         const p2 = sceneWordMatch[2].toUpperCase();
@@ -1343,7 +1305,7 @@
       let inDramatisPersonae = false;
 
       const personaeHeadingPattern = /^(dramatis\s+personae|personages|rolverdeling)\b/i;
-      const standaloneSpeakerPattern = /^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]*(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]*){0,2}):$/;
+      const standaloneSpeakerPattern = /^([A-ZÀ-ÿ][A-ZÀ-ÿ0-9'\-]*(?:\s+[A-ZÀ-ÿ0-9'\-]*){0,2}):$/;
       const wholeAsterisk = /^\*[^*\n]+\*$/;
       const wholeParens = /^\([^()\n]+\)$/;
       const wholeBrackets = /^\[[^\[\]\n]+\]$/;
@@ -1355,7 +1317,7 @@
       structureInfo.hasExplicitPersonaeList = personaeInfo.hasExplicitList;
 
       const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
-      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}){0,2}";
+      const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'\\-]{0,20}){0,2}";
       const spaceRoleRe = new RegExp(`^(${honorificName}|${generalName})\\s+(.+)$`);
 
       const aliasCounts = new Map();
@@ -1402,6 +1364,7 @@
         const line = lines[i];
 
         if (/^\d{1,3}$/.test(line)) {
+          currentSpeaker = null;
           continue;
         }
 
@@ -1419,14 +1382,16 @@
           let fullTitle = sceneInfo.title;
           if (i + 1 < lines.length) {
             const nextLine = lines[i + 1].trim();
-            const isNextScene = Boolean(matchSceneHeading(nextLine));
+            const isNextScene = Boolean(matchSceneHeading(nextLine)) || /^\d{1,3}$/.test(nextLine);
             const isNextSpeaker = Boolean(extractSpeakerOnlyLine(nextLine, knownRoles, structureInfo) || extractSpeakerPrefixFromLine(nextLine, knownRoles, structureInfo));
             const endsWithSentencePunct = /[.!?:]$/.test(nextLine);
             const startsWithKnownPrefix = preliminaryPrefixes && preliminaryPrefixes.has(
               nextLine.split(/\s+/)[0].toLowerCase().replace(/[^a-zà-ÿ0-9'\-]/g, "")
             );
             const wordCount = nextLine.split(/\s+/).length;
+            const isAllCapsSubtitle = /^[A-ZÀ-ÿ0-9\s\-–—():'’",]+$/.test(nextLine) && !/[a-zà-ÿ]{2,}/.test(nextLine);
             if (
+              isAllCapsSubtitle &&
               !isNextScene &&
               !isNextSpeaker &&
               !endsWithSentencePunct &&
@@ -1479,12 +1444,12 @@
             currentScene.blokken.push({ type: "regie", tekst: inlineDirection });
           }
 
-          if (dialogue) {
+          if (dialogue && !/^\d{1,3}$/.test(dialogue.trim())) {
             const segments = splitInlineStageDirections(dialogue);
             for (const seg of segments) {
               if (seg.type === "regie") {
                 currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
-              } else if (seg.tekst) {
+              } else if (seg.tekst && !/^\d{1,3}$/.test(seg.tekst.trim())) {
                 currentScene.blokken.push({ type: "dialoog", personage: speaker, tekst: seg.tekst });
               }
             }
@@ -1522,7 +1487,7 @@
           for (const seg of segments) {
             if (seg.type === "regie") {
               currentScene.blokken.push({ type: "regie", tekst: seg.tekst });
-            } else if (seg.tekst) {
+            } else if (seg.tekst && !/^\d{1,3}$/.test(seg.tekst.trim())) {
               currentScene.blokken.push({ type: "dialoog", personage: currentSpeaker, tekst: seg.tekst });
             }
           }
@@ -1543,9 +1508,6 @@
       };
     }
 
-    // =========================================================================
-    // 4. HULPFUNCTIES VOOR TEKST-MASKERING (EERSTE LETTERS)
-    // =========================================================================
     function toFirstLetters(text) {
       return text.replace(/([A-Za-zÀ-ÿ])([A-Za-zÀ-ÿ']*)/g, (match, first, rest) => {
         return rest.length > 0 ? `${first}...` : first;
@@ -1571,9 +1533,6 @@
       return personage.trim().toLowerCase() === state.selectedRole.trim().toLowerCase();
     }
 
-    // =========================================================================
-    // 5. RENDERING VAN UI
-    // =========================================================================
     function populateRoles() {
       const roles = new Set();
       if (Array.isArray(state.script.personages) && state.script.personages.length > 0) {
@@ -1745,7 +1704,7 @@
                 <button onclick="event.stopPropagation(); openInlineEdit('${line.id}', event)" title="Regel bewerken of splitsen" class="opacity-70 group-hover:opacity-100 text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 p-1 rounded-lg transition-opacity shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                 </button>
-              <button onclick="event.stopPropagation(); toggleLineRecording('${line.id}')" title="${isRec ? 'Opname stoppen & opslaan' : 'Regel inspreken'}" class="${isRec ? 'opacity-100 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40' : 'opacity-70 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400'} p-1 rounded-lg transition-all shrink-0">
+                <button onclick="event.stopPropagation(); toggleLineRecording('${line.id}')" title="${isRec ? 'Opname stoppen & opslaan' : 'Regel inspreken'}" class="${isRec ? 'opacity-100 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40' : 'opacity-70 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400'} p-1 rounded-lg transition-all shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
                 </button>
                 ${hasAudio && !isRec ? `<button onclick="event.stopPropagation(); deleteStoredLineAudio('${line.id}')" title="Opname verwijderen" class="opacity-0 group-hover:opacity-100 text-stone-400 hover:text-red-600 dark:hover:text-red-400 p-1 rounded-lg transition-opacity shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` : ""}
@@ -1763,7 +1722,6 @@
           return;
         }
 
-        // Dialoog-regel
         const mine = isMyRole(line.personage);
         const isRevealed = state.revealedLines.has(line.id);
         const isRec = state.recordingLineId === line.id;
@@ -1834,9 +1792,6 @@
         .replace(/"/g, "&quot;");
     }
 
-    // =========================================================================
-    // 6. INTERACTIES & NAVIGATIE
-    // =========================================================================
     function setActiveLine(id, scrollIntoView = false) {
       state.activeLineId = id;
       renderScript();
@@ -2006,9 +1961,6 @@
       resumeFromCue();
     });
 
-    // =========================================================================
-    // 6B. INLINE BEWERKEN & SPLITSEN VAN REGELS IN HET LEESSCHERM
-    // =========================================================================
     function parseLineId(lineId) {
       const parts = String(lineId || "").split("-");
       if (parts.length !== 2) return null;
@@ -2233,9 +2185,6 @@
       `;
     }
 
-    // =========================================================================
-    // 7. IMPORT MODAL LOGICA
-    // =========================================================================
     function openImportModal() {
       document.getElementById("importError").classList.add("hidden");
       const pdfStatus = document.getElementById("importPdfStatus");
@@ -2329,9 +2278,6 @@
       }
     }
 
-    // =========================================================================
-    // 8. NOTITIE MODAL LOGICA
-    // =========================================================================
     function openNoteModal(lineId) {
       state.editingNoteLineId = lineId;
       const line = getVisibleLines().find(l => l.id === lineId);
@@ -2377,9 +2323,6 @@
       } catch (e) {}
     }
 
-    // =========================================================================
-    // 8A. INDEXEDDB AUDIO-OPSLAG PER REGEL
-    // =========================================================================
     const AUDIO_DB_NAME = "TekstStudioAudioDB";
     const AUDIO_DB_VERSION = 1;
     const AUDIO_STORE_NAME = "lineAudio";
@@ -2958,9 +2901,6 @@
       }
     }
 
-    // =========================================================================
-    // 8B. TEXT-TO-SPEECH & CUE-OEFENING (WEB SPEECH API)
-    // =========================================================================
     const REGIE_ROLE_KEY = "__REGIE__";
     let ttsQueue = [];
     let ttsQueueIndex = 0;
@@ -3393,9 +3333,6 @@
       updateTtsStatus("Geen volgende spreekregel gevonden.");
     }
 
-    // =========================================================================
-    // 8C. STEMMEN & TTS MODAL LOGICA
-    // =========================================================================
     function buildVoiceOptionsHtml(selectedUri) {
       let html = `<option value="">-- Standaardstem --</option>`;
       state.tts.voices.forEach(v => {
@@ -3439,7 +3376,7 @@
       document.getElementById("globalRateRange").value = state.tts.global.rate;
       document.getElementById("globalRateVal").textContent = `${state.tts.global.rate.toFixed(2)}x`;
       document.getElementById("globalPitchRange").value = state.tts.global.pitch;
-      document.getElementById("globalPitchVal").textContent = state.tts.global.pitch.toFixed(2);
+      document.getElementById("globalPitchVal").textContent = `${state.tts.global.pitch.toFixed(2)}`;
 
       const listEl = document.getElementById("roleTtsList");
       const roleEntries = [
@@ -3561,9 +3498,6 @@
       window.speechSynthesis.speak(utter);
     }
 
-    // =========================================================================
-    // 9. INITIALISATIE
-    // =========================================================================
     window.onload = () => {
       loadPreferences();
       populateRoles();
