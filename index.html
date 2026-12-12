@@ -952,7 +952,13 @@
       if (structureInfo && structureInfo.labelStats) {
         const key = canonicalRoleKey(trimmed, structureInfo.aliasMap);
         const stat = structureInfo.labelStats.get(key);
-        if (stat && stat.totalOccurrences === 1 && stat.colonCount === 0) {
+        const isAllCapsWord = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed);
+        const isInAliasOrDisplay = Boolean(
+          structureInfo.aliasMap && (structureInfo.aliasMap.has(trimmed.toLowerCase()) || structureInfo.aliasMap.has(key))
+        ) || Boolean(
+          structureInfo.displayMap && structureInfo.displayMap.has(key)
+        );
+        if (stat && stat.totalOccurrences === 1 && stat.colonCount === 0 && !isAllCapsWord && !isInAliasOrDisplay) {
           return false;
         }
       }
@@ -1153,6 +1159,7 @@
       }
 
       if (sep === " ") {
+        if (!rest || !String(rest).trim()) return false;
         const isAllCapsShort = words.length <= 2 && /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed);
         if (!isKnownRole && !isAllCapsShort) return false;
         if (words.length === 1 && /^[a-zà-ÿ]/.test(trimmed)) {
