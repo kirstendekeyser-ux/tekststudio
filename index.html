@@ -1117,16 +1117,16 @@
       const words = trimmed.split(/\s+/);
       if (words.length > 4) return false;
 
-      if (structureInfo && structureInfo.hasExplicitPersonaeList && !isKnownRole) {
-        return false;
-      }
-
       if (sep === ":") {
         if (words.length > 4) return false;
         if (/^[a-zà-ÿ]/.test(trimmed) && !isKnownRole && words.length > 1) {
           return false;
         }
         return true;
+      }
+
+      if (structureInfo && structureInfo.hasExplicitPersonaeList && !isKnownRole) {
+        return false;
       }
 
       if (sep === ".") {
@@ -1180,6 +1180,16 @@
         const inlineDir = inlineDirRaw
           ? inlineDirRaw.replace(/^(\*|\(|\[)|(\*|\)|\])$/g, "").trim()
           : "";
+
+        if (sep === ":" && canon && structureInfo) {
+          if (structureInfo.knownCanon) structureInfo.knownCanon.add(canon);
+          if (structureInfo.displayMap && !structureInfo.displayMap.has(canon)) {
+            structureInfo.displayMap.set(canon, formatted);
+          }
+          if (structureInfo.aliasMap && !structureInfo.aliasMap.has(rawSpeaker.toLowerCase())) {
+            structureInfo.aliasMap.set(rawSpeaker.toLowerCase(), canon);
+          }
+        }
 
         return {
           speaker: formatted,
@@ -1401,14 +1411,12 @@
             const startsWithKnownPrefix = preliminaryPrefixes && preliminaryPrefixes.has(
               nextLine.split(/\s+/)[0].toLowerCase().replace(/[^a-zà-ÿ0-9'\-]/g, "")
             );
-            const isAllCapsDialogue = /^[A-ZÀ-ÿ0-9\s'\-.,!?:;…()"]+$/u.test(nextLine) && nextLine.split(/\s+/).length > 4;
             const wordCount = nextLine.split(/\s+/).length;
             if (
               !isNextScene &&
               !isNextSpeaker &&
               !endsWithSentencePunct &&
               !startsWithKnownPrefix &&
-              !isAllCapsDialogue &&
               wordCount >= 1 &&
               wordCount <= 5 &&
               nextLine.length <= 40
