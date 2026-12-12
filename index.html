@@ -837,6 +837,7 @@
           colonCount: 0,
           standaloneCapsCount: 0,
           periodCount: 0,
+          capsPrefixCount: 0,
           totalOccurrences: 0,
           lineIndices: [],
           hasAllCaps: false,
@@ -847,6 +848,7 @@
         if (kind === "colon") entry.colonCount += 1;
         else if (kind === "caps") entry.standaloneCapsCount += 1;
         else if (kind === "period") entry.periodCount += 1;
+        else if (kind === "capsPrefix") entry.capsPrefixCount += 1;
 
         entry.totalOccurrences += 1;
         entry.lineIndices.push(lineIdx);
@@ -878,6 +880,13 @@
         const periodMatch = l.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*){0,2})\.\s+[A-Za-zÀ-ÿ"“'\(]/);
         if (periodMatch) {
           recordCandidate(periodMatch[1], "period", i);
+          continue;
+        }
+
+        // 4. ALL-CAPS kort label gevolgd door spatie en tekst met hoofdletter (bijv. "MEISJE Tien dingen...")
+        const capsPrefixMatch = l.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?)\s+([A-ZÀ-ÿ"“'\(].+)$/);
+        if (capsPrefixMatch && !matchSceneHeading(l) && !isNumberWordName(capsPrefixMatch[1])) {
+          recordCandidate(capsPrefixMatch[1], "capsPrefix", i);
         }
       }
 
@@ -889,19 +898,17 @@
         if (isNumberWordName(stat.display)) continue;
 
         const strongSignals = stat.colonCount + stat.standaloneCapsCount;
-        // Een echte rol komt doorgaans minstens 2 keer voor met sterk sprekerssignaal (':' of ALL-CAPS kop),
-        // of herhaald met een punt-scheidingsteken ('. ') op sprekerspositie (1-2 woorden, geen kleine-letter start),
-        // of 1 keer met expliciete ':' en niet als losse all-caps sectie-kop alleen.
         const isRepeatedStrong = strongSignals >= 2;
         const isRepeatedPeriodRole = stat.periodCount >= 2 && stat.wordCount <= 2 && !stat.hasLowerStart;
         const isSingleExplicitColon = stat.colonCount >= 1 && stat.standaloneCapsCount === 0 && stat.wordCount <= 2 && !stat.hasLowerStart;
+        const isCapsPrefixRole = stat.capsPrefixCount >= 1 && stat.wordCount <= 2 && !stat.hasLowerStart;
 
         // Als een ALL-CAPS label alleen 1x voorkomt als losse kop zonder ':', is het vaker een kop/titel dan een rol
-        if (stat.standaloneCapsCount === 1 && stat.colonCount === 0 && stat.periodCount === 0) {
+        if (stat.standaloneCapsCount === 1 && stat.colonCount === 0 && stat.periodCount === 0 && stat.capsPrefixCount === 0) {
           continue;
         }
 
-        if (isRepeatedStrong || isRepeatedPeriodRole || isSingleExplicitColon) {
+        if (isRepeatedStrong || isRepeatedPeriodRole || isSingleExplicitColon || isCapsPrefixRole) {
           strongRoles.add(key);
           structuralRoles.add(key);
         }
@@ -964,7 +971,7 @@
       if (structureInfo && structureInfo.labelStats) {
         const key = canonicalRoleKey(trimmed, structureInfo.aliasMap);
         const stat = structureInfo.labelStats.get(key);
-        if (stat && stat.totalOccurrences === 1 && stat.colonCount === 0) {
+        if (stat && stat.totalOccurrences === 1 && stat.colonCount === 0 && stat.capsPrefixCount === 0) {
           return false;
         }
       }
@@ -1061,7 +1068,6 @@
             capsBlock.length = 0;
             continue;
           }
-          // Herken bijv. "POLITICA", "AGENT 1", of "MEISJE (bijna) 16, praat..."
           const mCaps = s.match(/^([A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+(?:[A-ZÀ-ÿ'\-]{1,15}|\d{1,2})){0,2})(?:\s*\(.*)?$/);
           if (mCaps) {
             const cand = mCaps[1].trim();
@@ -1082,7 +1088,6 @@
             aliasMap.set(entry.toLowerCase(), canon);
             aliasMap.set(disp.toLowerCase(), canon);
             aliasMap.set(canon, canon);
-            // Veelvoorkomende verkorting: PSYCHOLOOG -> PSYCH
             if (canon === "psycholoog") {
               aliasMap.set("psych", canon);
             }
@@ -1138,7 +1143,12 @@
       }
 
       if (sep === " ") {
-        if (!isKnownRole) return false;
+        const isAllCapsDialogueStart =
+          words.length <= 2 &&
+          /^[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20}(?:\s+[A-ZÀ-ÿ][A-ZÀ-ÿ'\-]{1,20})?$/.test(trimmed) &&
+          /^[A-ZÀ-ÿ"“'\(]/.test(String(rest || "").trim());
+
+        if (!isKnownRole && !isAllCapsDialogueStart) return false;
         if (words.length === 1 && /^[a-zà-ÿ]/.test(trimmed)) {
           const canon = canonicalRoleKey(trimmed, structureInfo ? structureInfo.aliasMap : null);
           if (!canon || !(structureInfo && structureInfo.displayMap && structureInfo.displayMap.has(canon))) {
@@ -1166,7 +1176,7 @@
         const rest = (withPunctMatch[4] || "").trim();
 
         if (!rest) return null;
-        if (/^(?:mevr\\.?|mevrouw|meneer|mijnheer|dhr\\.?)$/i.test(rawSpeaker)) return null;
+        if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
         if (/^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(rest)) return null;
 
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
@@ -1224,12 +1234,16 @@
           }
         }
 
-        if (!isKnown) {
+        if (!isStrongRoleContext(rawSpeaker, rest, " ", isKnown, structureInfo)) {
           return null;
         }
 
-        if (!isStrongRoleContext(rawSpeaker, rest, " ", isKnown, structureInfo)) {
-          return null;
+        if (!isKnown && structureInfo) {
+          if (structureInfo.knownCanon) structureInfo.knownCanon.add(canon);
+          if (structureInfo.displayMap && !structureInfo.displayMap.has(canon)) {
+            structureInfo.displayMap.set(canon, formatted);
+          }
+          knownRolesLower.add(formatted.toLowerCase());
         }
 
         return {
@@ -1456,7 +1470,7 @@
         const extracted = extractSpeakerPrefixFromLine(line, knownRoles, structureInfo);
         if (extracted) {
           const { speaker, inlineDirection, dialogue } = extracted;
-          if (extracted.sep === ":" || knownRoles.has(speaker.toLowerCase())) {
+          if (extracted.sep === ":" || extracted.sep === " " || knownRoles.has(speaker.toLowerCase())) {
             knownRoles.add(speaker.toLowerCase());
           }
           currentSpeaker = speaker;
@@ -1992,7 +2006,6 @@
       resumeFromCue();
     });
 
-    
     // =========================================================================
     // 6B. INLINE BEWERKEN & SPLITSEN VAN REGELS IN HET LEESSCHERM
     // =========================================================================
