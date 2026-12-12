@@ -52,6 +52,7 @@
       animation: ttsPulse 1.2s ease-in-out infinite;
     }
   </style>
+  <script src="./parser.js"></script>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#121316" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -326,6 +327,21 @@
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-1.5">Of plak hier de tekst / JSON</label>
           <textarea id="importTextArea" rows="7" placeholder="Plak hier je theatertekst (met SCENE 1:, Personage: tekst, (regie) of *regie*) of geparste JSON..." class="w-full rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/50"></textarea>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="importStyle" aria-label="Opmaak van het manuscript" class="rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 px-2 py-1.5 text-xs">
+              <option value="auto">Opmaak automatisch</option>
+              <option value="colon">naam: tekst</option>
+              <option value="period">Naam. Tekst</option>
+              <option value="caps">NAAM tekst</option>
+              <option value="space">Naam Tekst (zonder leesteken)</option>
+            </select>
+            <button type="button" onclick="detectRoster()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 dark:bg-stone-800">Rollen zoeken</button>
+          </div>
+          <label for="importRoster" class="block text-xs text-stone-500 dark:text-stone-400">Controleer de rollen, één per regel. Schrijfvarianten zet je achter =, bv. Mevr. Van Draden = mevr. v. Draden</label>
+          <textarea id="importRoster" rows="7" class="w-full rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-3 text-sm font-mono"></textarea>
         </div>
 
         <div id="importError" class="hidden text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg p-2.5"></div>
@@ -728,7 +744,12 @@
         rows.sort((a, b) => b.y - a.y);
 
         let pageLines = [];
+        const gaps = rows.slice(1).map((r, i) => rows[i].y - r.y).sort((a, b) => a - b);
+        const usualGap = gaps[gaps.length >> 1] || 14;
+        let prevY;
         for (const row of rows) {
+          if (prevY !== undefined && prevY - row.y > usualGap * 1.5) pageLines.push("");
+          prevY = row.y;
           row.items.sort((a, b) => a.x - b.x);
 
           let lineParts = [];
@@ -1782,6 +1803,7 @@
                     mine ? "text-amber-700 dark:text-amber-400" : "text-stone-500 dark:text-stone-400"
                   }">${escapeHtml(line.personage || "")}</span>
                   ${mine ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">Jij</span>` : ""}
+                  ${line.twijfel ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-800 font-semibold">Rol nakijken</span>` : ""}
                   ${hasAudio ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold">Audio</span>` : ""}
                   ${isRec ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-red-600 text-white font-semibold">Opnemen... (klik microfoon om te stoppen)</span>` : ""}
                   ${isCueHere ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-600 text-white font-semibold">Wacht op jouw cue — tik of Spatie</span>` : ""}
@@ -2236,6 +2258,14 @@
       document.getElementById("importModal").classList.remove("flex");
     }
 
+    function detectRoster() {
+      const text = document.getElementById("importTextArea").value;
+      const select = document.getElementById("importStyle");
+      const found = TekstParser.detect(text, select.value);
+      select.value = found.style;
+      document.getElementById("importRoster").value = found.roster;
+    }
+
     async function handleFileUpload(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -2244,6 +2274,8 @@
       const errBox = document.getElementById("importError");
       const pdfStatus = document.getElementById("importPdfStatus");
       errBox.classList.add("hidden");
+      document.getElementById("importRoster").value = "";
+      document.getElementById("importStyle").value = "auto";
 
       if (!titleInput.value.trim()) {
         titleInput.value = file.name.replace(/\.(pdf|txt|json)$/i, "");
@@ -2256,7 +2288,8 @@
           const buffer = await file.arrayBuffer();
           const lines = await extractLinesFromPdfWithItalics(buffer);
           document.getElementById("importTextArea").value = lines.join("\n");
-          pdfStatus.textContent = `PDF uitgelezen (${lines.length} regels). Klik op 'Importeren' om te starten.`;
+          pdfStatus.textContent = `PDF uitgelezen (${lines.length} regels). Controleer de rollen en klik op 'Importeren'.`;
+          detectRoster();
         } catch (err) {
           pdfStatus.classList.add("hidden");
           errBox.textContent = "Kon PDF niet uitlezen: " + err.message;
@@ -2269,6 +2302,7 @@
       const reader = new FileReader();
       reader.onload = (e) => {
         document.getElementById("importTextArea").value = e.target.result;
+        if (!file.name.toLowerCase().endsWith(".json")) detectRoster();
       };
       reader.readAsText(file, "UTF-8");
     }
@@ -2294,7 +2328,14 @@
           }
           parsedScript = { titel: json.titel || title, scenes: json.scenes };
         } else {
-          parsedScript = parseTxtScript(raw, title);
+          const roster = document.getElementById("importRoster");
+          if (!roster.value.trim()) {
+            detectRoster();
+            throw new Error(roster.value.trim()
+              ? "Controleer eerst de rollenlijst en klik opnieuw op Importeren."
+              : "Geen rollen gevonden. Vul ze zelf in, één per regel.");
+          }
+          parsedScript = TekstParser.parse(raw, roster.value, document.getElementById("importStyle").value === "auto" ? TekstParser.detect(raw).style : document.getElementById("importStyle").value, title);
           if (parsedScript.scenes.length === 0) {
             throw new Error("Geen scènes of tekstregels herkend.");
           }
@@ -2557,7 +2598,7 @@
 
       try {
         const scriptId = getCurrentScriptId();
-        const lineIndex = parseInt(String(line.id).split("-")[1], 10);
+        const lineIndex = extractLineIndexFromId(line.id);
         if (Number.isNaN(lineIndex)) return false;
 
         const record = await getLineAudio(scriptId, lineIndex);
@@ -2752,7 +2793,8 @@
       const str = String(lineId);
       const dashParts = str.split("-");
       if (dashParts.length >= 2) {
-        const n = parseInt(dashParts[1], 10);
+        // scène 0 behoudt de oude nummers, zodat die opnames blijven werken
+        const n = parseInt(dashParts[0], 10) * 100000 + parseInt(dashParts[1], 10);
         if (!Number.isNaN(n)) return n;
       }
       const match = str.match(/(\d+)$/);
