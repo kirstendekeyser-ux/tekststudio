@@ -1,4 +1,4 @@
-const CACHE_NAME = "tekststudio-v2";
+const CACHE_NAME = "tekststudio-v3";
 
 const PDFJS_VERSION = "3.11.174";
 const PDFJS_MAIN = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`;
@@ -7,6 +7,7 @@ const PDFJS_WORKER = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERS
 const CORE_ASSETS = [
   "./",
   "./index.html",
+  "./parser.js",
   "./manifest.json",
   PDFJS_MAIN,
   PDFJS_WORKER
@@ -33,6 +34,15 @@ self.addEventListener("install", (event) => {
         }
       }
     })
+  );
+  // Tailwind (opmaak) stuurt geen CORS-headers, dus apart en met no-cors cachen.
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(async (cache) => {
+        const req = new Request("https://cdn.tailwindcss.com", { mode: "no-cors" });
+        await cache.put(req, await fetch(req));
+      })
+      .catch(() => {})
   );
   self.skipWaiting();
 });
