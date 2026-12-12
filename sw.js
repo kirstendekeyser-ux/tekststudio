@@ -1,4 +1,4 @@
-const CACHE_NAME = "tekststudio-v3";
+const CACHE_NAME = "tekststudio-v4";
 
 const PDFJS_VERSION = "3.11.174";
 const PDFJS_MAIN = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`;
@@ -7,6 +7,7 @@ const PDFJS_WORKER = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERS
 const CORE_ASSETS = [
   "./",
   "./index.html",
+  "./styles.css",
   "./parser.js",
   "./manifest.json",
   PDFJS_MAIN,
@@ -35,15 +36,6 @@ self.addEventListener("install", (event) => {
       }
     })
   );
-  // Tailwind (opmaak) stuurt geen CORS-headers, dus apart en met no-cors cachen.
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(async (cache) => {
-        const req = new Request("https://cdn.tailwindcss.com", { mode: "no-cors" });
-        await cache.put(req, await fetch(req));
-      })
-      .catch(() => {})
-  );
   self.skipWaiting();
 });
 
@@ -64,8 +56,8 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const networkFetch = fetch(event.request)
+    caches.match(event.request).then(async (cachedResponse) => {
+      const networkPromise = fetch(event.request)
         .then((networkResponse) => {
           if (
             networkResponse &&
@@ -73,16 +65,27 @@ self.addEventListener("fetch", (event) => {
           ) {
             const responseClone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseClone);
+              cache.put(event.request, responseClone).catch(() => {});
             });
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
+        .catch(() => null);
 
-      // Gebruik eerst de cache voor snelle weergave én offline werking,
-      // terwijl op de achtergrond de nieuwste versie wordt opgehaald.
-      return cachedResponse || networkFetch;
+      if (cachedResponse) {
+        return cachedResponse;
+      }
+
+      const networkResponse = await networkPromise;
+      if (networkResponse) {
+        return networkResponse;
+      }
+
+      return new Response("Offline of bron niet beschikbaar", {
+        status: 503,
+        statusText: "Service Unavailable",
+        headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
     })
   );
 });
