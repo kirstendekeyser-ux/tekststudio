@@ -581,7 +581,21 @@
         .replace(/[ \t]+/g, " ");
     }
 
-    function reconstructHardWrappedLines(rawLines) {
+    function reconstructHardWrappedLines(rawLines, knownRolePrefixes = null) {
+      const startsWithKnownRole = (txt) => {
+        if (!knownRolePrefixes || knownRolePrefixes.size === 0) return false;
+        const clean = String(txt || "").trim();
+        for (const prefix of knownRolePrefixes) {
+          if (clean.length > prefix.length) {
+            const head = clean.slice(0, prefix.length).toLowerCase();
+            const nextCh = clean.charAt(prefix.length);
+            if (head === prefix && /[\s:.,;!?\(\[\*]/.test(nextCh)) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
       const mergedHyphen = [];
       let i = 0;
 
@@ -636,11 +650,14 @@
         const curContinuesParen = line.startsWith(")") || (prevOpenParens && !line.startsWith("("));
         const curContinuesAsterisk = prevOddAsterisks && !line.startsWith("*");
 
+        const curStartsWithKnownSpeaker = startsWithKnownRole(line);
+
         const shouldMerge =
           !prevIsSpeakerOnly &&
           !prevIsHeading &&
           !curIsHeading &&
           !curIsSpeakerOnly &&
+          !curStartsWithKnownSpeaker &&
           (
             prevOpenParens ||
             prevOpenBrackets ||
@@ -1150,7 +1167,7 @@
 
         if (!rest) return null;
         if (/^(?:mevr\\.?|mevrouw|meneer|mijnheer|dhr\\.?)$/i.test(rawSpeaker)) return null;
-        if (/^\\d{1,2}$/.test(rawSpeaker) && /^\\d{2}/.test(rest)) return null;
+        if (/^\d{1,2}$/.test(rawSpeaker) && /^\d{2}/.test(rest)) return null;
 
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
         const formatted = (structureInfo && structureInfo.displayMap && structureInfo.displayMap.get(canon)) || formatRoleName(rawSpeaker);
@@ -1174,14 +1191,14 @@
       }
 
       const withSpaceMatch = line.match(
-        new RegExp(`^(${honorificName}|${generalName})\\s+([A-ZÀ-ÿ"“'\\(…].+)$`)
+        new RegExp(`^(${honorificName}|${generalName})\\s+(.+)$`)
       );
 
       if (withSpaceMatch) {
         const rawSpeaker = withSpaceMatch[1].trim();
         const rest = (withSpaceMatch[2] || "").trim();
         if (!rest) return null;
-        if (/^(?:mevr\\.?|mevrouw|meneer|mijnheer|dhr\\.?)$/i.test(rawSpeaker)) return null;
+        if (/^(?:mevr\.?|mevrouw|meneer|mijnheer|dhr\.?)$/i.test(rawSpeaker)) return null;
 
         const canon = canonicalRoleKey(rawSpeaker, structureInfo ? structureInfo.aliasMap : null);
         if (!canon) return null;
@@ -1195,6 +1212,10 @@
             formatted = fuzzy;
             isKnown = true;
           }
+        }
+
+        if (!isKnown) {
+          return null;
         }
 
         if (!isStrongRoleContext(rawSpeaker, rest, " ", isKnown, structureInfo)) {
@@ -1288,7 +1309,9 @@
     function parseTxtScript(rawText, customTitle) {
       const cleaned = cleanText(rawText);
       const rawLines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const lines = reconstructHardWrappedLines(rawLines);
+      const preliminaryPersonae = extractPersonaeAliasesFromLines(rawLines);
+      const preliminaryPrefixes = new Set(preliminaryPersonae.aliasMap.keys());
+      const lines = reconstructHardWrappedLines(rawLines, preliminaryPrefixes);
 
       const scenes = [];
       let currentScene = { titel: "Intro / Voorwerk", blokken: [] };
@@ -1309,7 +1332,7 @@
 
       const honorificName = "(?:(?:mevr\\.?|mevrouw)(?:\\s+v\\.?|\\s+van)?|meneer|mijnheer|dhr\\.?)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}(?:\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20})?";
       const generalName = "[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]*(?:\\s+(?:van|der|den|ten|v\\.)\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}|\\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\\-]{1,20}){0,2}";
-      const spaceRoleRe = new RegExp(`^(${honorificName}|${generalName})\\s+([A-ZÀ-ÿ"“'\\(…].+)$`);
+      const spaceRoleRe = new RegExp(`^(${honorificName}|${generalName})\\s+(.+)$`);
 
       const aliasCounts = new Map();
       for (const l of lines) {
