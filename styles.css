@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TekstStudio — Vooraf gegenereerde CSS & Kleurenthema
+   TekstStudio — Vooraf gegenereerde CSS & Karmozijnrood Kleurenthema
    Pas hieronder gerust je kleuren, lettertype of afrondingen aan.
    ========================================================================== */
 
@@ -22,13 +22,15 @@
   --border-main: #e7e5e4;
   --border-strong: #d6d3d1;
 
-  /* Accentkleur (Amber — pas deze waarden aan voor een andere huisstijl) */
-  --accent: #d97706;
-  --accent-hover: #b45309;
-  --accent-soft: #fef3c7;
-  --accent-soft-hover: #fde68a;
-  --accent-text: #92400e;
-  --accent-border: rgba(245, 158, 11, 0.55);
+  /* Accentkleur (Karmozijnrood — pas deze waarden aan voor een andere huisstijl) */
+  --accent: #9e1b32;
+  --accent-hover: #801428;
+  --accent-soft: #fdf2f4;
+  --accent-soft-hover: #fce7eb;
+  --accent-text: #7a1326;
+  --accent-border: rgba(158, 27, 50, 0.45);
+  --selection-bg: #f9ccd4;
+  --selection-text: #1c1917;
 
   /* Overige statuskleuren */
   --danger: #dc2626;
@@ -58,13 +60,15 @@ html.dark {
   --border-main: #292524;
   --border-strong: #44403c;
 
-  /* Accentkleur in donker thema */
-  --accent: #f59e0b;
-  --accent-hover: #fbbf24;
-  --accent-soft: rgba(120, 53, 15, 0.42);
-  --accent-soft-hover: rgba(120, 53, 15, 0.6);
-  --accent-text: #fcd34d;
-  --accent-border: rgba(217, 119, 6, 0.6);
+  /* Accentkleur in donker thema (Karmozijnrood) */
+  --accent: #c82340;
+  --accent-hover: #e03c58;
+  --accent-soft: rgba(158, 27, 50, 0.28);
+  --accent-soft-hover: rgba(158, 27, 50, 0.44);
+  --accent-text: #fda4b4;
+  --accent-border: rgba(200, 35, 64, 0.55);
+  --selection-bg: #801428;
+  --selection-text: #f5f5f4;
 
   --danger: #f87171;
   --danger-bg: rgba(69, 10, 10, 0.45);
@@ -104,13 +108,8 @@ body {
 }
 
 ::selection {
-  background-color: #fde68a;
-  color: #1c1917;
-}
-
-html.dark ::selection {
-  background-color: #92400e;
-  color: #f5f5f4;
+  background-color: var(--selection-bg);
+  color: var(--selection-text);
 }
 
 h1, h2, h3, h4, p {
@@ -562,7 +561,7 @@ html.dark .dark\:hover\:bg-stone-800:hover,
 html.dark .dark\:hover\:bg-stone-800\/70:hover { background-color: #292524; }
 html.dark .dark\:hover\:bg-stone-700:hover { background-color: #44403c; }
 html.dark .dark\:hover\:bg-stone-900\/70:hover { background-color: #262320; }
-html.dark .dark\:hover\:bg-amber-400:hover { background-color: #fbbf24; }
+html.dark .dark\:hover\:bg-amber-400:hover { background-color: #e03c58; }
 html.dark .dark\:hover\:bg-amber-900\/40:hover,
 html.dark .dark\:hover\:bg-amber-900\/60:hover { background-color: var(--accent-soft-hover); }
 html.dark .dark\:hover\:text-stone-200:hover { color: #f5f5f4; }
